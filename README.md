@@ -17,6 +17,7 @@ ClaimFlow lets customers submit a claim and follow its progress while administra
 - Idempotent claim submission using the `Idempotency-Key` header.
 - Object-level authorization: customers can only read claims they own.
 - Unit and API integration tests for validation, workflow, idempotency and access control.
+- Light/dark mode toggle with a saved preference and system-theme fallback.
 - A Docker Compose setup with PostgreSQL, Flask/Gunicorn and an Nginx-served frontend.
 - GitHub Actions CI for backend tests and frontend production builds.
 
@@ -119,9 +120,9 @@ From the repository root:
 docker compose up --build
 ```
 
-Open `http://localhost:8080`. Compose starts PostgreSQL, the API and the Nginx frontend. The API seeds the demo accounts when its container starts.
+Open `http://localhost:8080`. Compose starts PostgreSQLL, the API and the Nginx frontend. The API seeds the demo accounts when its container starts.
 
-For anything beyond a local demo, set strong unique values for `SECRET_KEY`, `JWT_SECRET_KEY` and `POSTGRES_PASSWORD` in a root `.env` file. Never reuse the committed demo defaults in a public deployment.
+For anything beyond a local demo, set strong unique values for `SECRET_KEY`, `jutter_SECRET_KEY` and `POSTGRES_PASSWORD` in a root `.env` file. Never reuse the committed demo defaults in a public deployment.
 
 ## Run tests
 
@@ -129,6 +130,7 @@ From the repository root:
 
 ```bash
 cd backend
+
 python -m pip install -r requirements-dev.txt
 pytest -q
 ```
@@ -157,7 +159,7 @@ npm run build
 
 ```text
 submitted -> under_review -> approved -> settled
-                         \-> rejected
+                          \-> rejected
 ```
 
 The API owns the transition rules. A customer cannot approve their own claim. A rejected or settled claim is terminal in this demo workflow. Rejection requires a reason, which is stored in the claim history.
