@@ -1,11 +1,16 @@
 # ClaimFlow
 
-**A small, end-to-end insurance claims workspace built with React, TypeScript and Flask.**
+**An evidence-first motor-claim settlement transparency tool built with React, TypeScript and Flask.**
 
-ClaimFlow lets customers submit a claim and follow its progress while administrators review requests, make decisions and leave a traceable activity history. The project is designed as a practical backend-engineering exercise: it focuses on business rules, API contracts, data integrity, authorization, idempotency and tests rather than CRUD alone.
+ClaimFlow is evolving from a basic claim tracker into **ClaimFlow Lens**. It helps a policyholder compare a garage invoice, surveyor assessment, itemised deductions and actual insurer payout, then surfaces arithmetic gaps and missing explanations to verify against the policy wording. The original claim workflow remains so every review is attached to an authenticated demo claim.
 
 > **Portfolio/demo project.** ClaimFlow is fictional and is not affiliated with ACKO or any insurer. Do not enter real personal, policy or financial information. The seeded accounts and passwords are public demo credentials, not production credentials.
 
+## ClaimFlow Lens: make every rupee explainable
+
+The differentiated workflow is not another claim tracker. It is a read-only settlement review that checks (1) the invoice-to-assessment gap, (2) whether listed deductions reconcile with the assessment-to-payout gap, (3) deductions without an explanation or policy-clause reference, and (4) user-reported add-on/deduction combinations that should be checked against the actual policy wording. It generates neutral, copyable questions for the insurer.
+
+**Important limits:** this MVP uses figures and add-ons entered by the user. It does not read policy PDFs, determine coverage, prove insurer wrongdoing or establish that a deduction is unlawful. A flag means “verify and ask for evidence”, not “the insurer is wrong”. See [`docs/industry-problem.md`](docs/industry-problem.md) for the public evidence behind the pivot and its roadmap.
 ## What it includes
 
 - Customer and administrator demo experiences.

@@ -1,4 +1,4 @@
-import type { Claim, ClaimHistoryEvent, PaginatedClaims, Policy, User } from './types';
+import type { Claim, ClaimHistoryEvent, PaginatedClaims, Policy, User, SettlementAuditInput, SettlementAuditResult } from './types';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api';
 const TOKEN_KEY = 'claimflow_access_token';
@@ -22,6 +22,7 @@ export function getToken() {
 export function saveToken(token: string | null) {
   if (token) localStorage.setItem(TOKEN_KEY, token);
   else localStorage.removeItem(TOKEN_KEY);
+  window.dispatchEvent(new Event('claimflow:auth-change'));
 }
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -79,6 +80,12 @@ export const api = {
   },
   async history(claimId: number) {
     return request<{ items: ClaimHistoryEvent[] }>(`/claims/${claimId}/history`);
+  },
+  async auditSettlement(claimId: number, payload: SettlementAuditInput) {
+    return request<{ item: SettlementAuditResult; claim_number: string }>(`/claims/${claimId}/settlement-audit`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
   },
   async updateStatus(claimId: number, status: string, note = '') {
     return request<{ item: Claim }>(`/claims/${claimId}/status`, {
