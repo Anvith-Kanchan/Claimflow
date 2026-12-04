@@ -1,0 +1,35 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: claimflow
+      POSTGRES_USER: claimflow
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-demo-password}
+    volumes:
+      - claimflow-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U claimflow -d claimflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql+psycopg://claimflow:${POSTGRES_PASSWORD:-local-demo-password}@db:5432/claimflow
+      SECRET_KEY: ${SECRET_KEY:-local-development-secret-change-me}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-local-jwt-secret-change-me}
+      CORS_ORIGINS: http://localhost:8080
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build: ./frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      - api
+
+volumes:
+  claimflow-postgres:

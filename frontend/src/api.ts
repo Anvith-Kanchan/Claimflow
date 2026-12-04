@@ -1,0 +1,89 @@
+import type { Claim, ClaimHistoryEvent, PaginatedClaims, Policy, User } from './types';
+
+const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api';
+const TOKEN_KEY = 'claimflow_access_token';
+
+export class ApiError extends Error {
+  status: number;
+  code: string;
+
+  constructor(message: string, status: number, code = 'request_failed') {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export function getToken() {
+  return localStorage.getItem(TOKEN_KEY);
+}
+
+export function saveToken(token: string | null) {
+  if (token) localStorage.setItem(TOKEN_KEY, token);
+  else localStorage.removeItem(TOKEN_KEY);
+}
+
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const headers = new Headers(options.headers);
+  headers.set('Accept', 'application/json');
+  if (options.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
+  const token = getToken();
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, { ...options, headers });
+  } catch {
+    throw new ApiError('Unable to reach ClaimFlow. Check that the API server is running.', 0, 'network_error');
+  }
+
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = body?.error;
+    throw new ApiError(error?.message || 'Something went wrong. Please try again.', response.status, error?.code);
+  }
+  return body as T;
+}
+
+export const api = {
+  async login(email: string, password: string) {
+    return request<{ access_token: string; user: User }>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    });
+  },
+  async me() {
+    return request<{ user: User }>('/auth/me');
+  },
+  async claims(params: { status?: string; q?: string } = {}) {
+    const query = new URLSearchParams({ page: '1', per_page: '50' });
+    if (params.status && params.status !== 'all') query.set('status', params.status);
+    if (params.q) query.set('q', params.q);
+    return request<PaginatedClaims>(`/claims?${query.toString()}`);
+  },
+  async policies() {
+    return request<{ items: Policy[] }>('/policies');
+  },
+  async createClaim(payload: {
+    policy_number: string;
+    incident_date: string;
+    claim_amount: number;
+    description: string;
+  }, idempotencyKey: string) {
+    return request<{ item: Claim; replayed: boolean }>('/claims', {
+      method: 'POST',
+      headers: { 'Idempotency-Key': idempotencyKey },
+      body: JSON.stringify(payload),
+    });
+  },
+  async history(claimId: number) {
+    return request<{ items: ClaimHistoryEvent[] }>(`/claims/${claimId}/history`);
+  },
+  async updateStatus(claimId: number, status: string, note = '') {
+    return request<{ item: Claim }>(`/claims/${claimId}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status, note }),
+    });
+  },
+};

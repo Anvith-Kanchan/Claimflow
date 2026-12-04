@@ -1,0 +1,202 @@
+# ClaimFlow
+
+**A small, end-to-end insurance claims workspace built with React, TypeScript and Flask.**
+
+ClaimFlow lets customers submit a claim and follow its progress while administrators review requests, make decisions and leave a traceable activity history. The project is designed as a practical backend-engineering exercise: it focuses on business rules, API contracts, data integrity, authorization, idempotency and tests rather than CRUD alone.
+
+> **Portfolio/demo project.** ClaimFlow is fictional and is not affiliated with ACKO or any insurer. Do not enter real personal, policy or financial information. The seeded accounts and passwords are public demo credentials, not production credentials.
+
+## What it includes
+
+- Customer and administrator demo experiences.
+- JWT authentication and role-based API access.
+- Customer claim submission with policy ownership and coverage validation.
+- Claim search, status filtering and pagination.
+- Explicit claim state transitions enforced by the backend.
+- Append-only claim history with actor, timestamp and optional note.
+- Idempotent claim submission using the `Idempotency-Key` header.
+- Object-level authorization: customers can only read claims they own.
+- Unit and API integration tests for validation, workflow, idempotency and access control.
+- A Docker Compose setup with PostgreSQL, Flask/Gunicorn and an Nginx-served frontend.
+- GitHub Actions CI for backend tests and frontend production builds.
+
+## Preview
+
+The dashboard is designed as a clean operations workspace with a claims register, status indicators, customer details, an activity timeline and an administrator review panel. The application is responsive and includes seeded customer and administrator views.
+
+## Tech stack
+
+| Layer | Technology | Why |
+|---|---|---|
+| Frontend | React + TypeScript + Vite | Typed components and quick local development |
+| UI | Custom CSS + Lucide icons | Lightweight responsive dashboard without a large UI framework |
+| Backend | Python + Flask | Small, explicit REST API and application factory |
+| ORM | Flask-SQLAlchemy | Relational models and constraints |
+| Authentication | Flask-JWT-Extended | Bearer-token authentication and role claims |
+| Database | SQLite locally; PostgreSQL in Docker | Easy setup with a production-oriented relational option |
+| Tests | pytest | API and business-rule regression tests |
+| Runtime | Gunicorn + Nginx + Docker Compose | Production-style process and reverse-proxy setup |
+
+## Architecture
+
+ClaimFlow is intentionally a **modular monolith**. One API owns the claim lifecycle and persists state in a relational database. The domain is split into users, policies, claims, claim history and idempotency records. Microservices would add operational complexity without helping this small application.
+
+See [`docs/architecture.md`](docs/architecture.md) for the entity model, request path, workflow diagram and production-hardening notes. See [`docs/api.md`](docs/api.md) for the endpoint reference.
+
+## Run locally
+
+### Prerequisites
+
+- Python 3.10 or newer (Python 3.12/3.13 recommended).
+- Node.js 22.12 or newer and npm.
+- A terminal.
+
+### 1. Start the backend
+
+From the repository root:
+
+```bash
+cd backend
+python -m venv .venv
+```
+
+Activate the environment:
+
+```bash
+# macOS / Linux
+source .venv/bin/activate
+
+# Windows PowerShell
+.venv\Scripts\Activate.ps1
+```
+
+Optionally copy `backend/.env.example` to `backend/.env` and replace the secrets. The defaults allow a local walkthrough but are not production secrets.
+
+Install dependencies and initialise demo data:
+
+```bash
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+python -m app.seed
+```
+
+Start the API:
+
+```bash
+python run.py
+```
+
+The API is available at `http://localhost:5000`. A health check is available at `http://localhost:5000/api/health`.
+
+### 2. Start the frontend
+
+Open a second terminal from the repository root:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Open `http://localhost:5173`. Vite proxies `/api` requests to the local Flask API.
+
+### Demo accounts
+
+| Role | Email | Password |
+|---|---|---|
+| Customer | `alex@claimflow.demo` | `Customer123!` |
+| Admin | `admin@claimflow.demo` | `Admin123!` |
+
+Sample policy: `POL-2026-001` with a ₹5,00,000 coverage limit.
+
+The seed command is idempotent: it creates missing demo records without resetting existing data.
+
+## Run with Docker Compose
+
+From the repository root:
+
+```bash
+docker compose up --build
+```
+
+Open `http://localhost:8080`. Compose starts PostgreSQL, the API and the Nginx frontend. The API seeds the demo accounts when its container starts.
+
+For anything beyond a local demo, set strong unique values for `SECRET_KEY`, `JWT_SECRET_KEY` and `POSTGRES_PASSWORD` in a root `.env` file. Never reuse the committed demo defaults in a public deployment.
+
+## Run tests
+
+From the repository root:
+
+```bash
+cd backend
+python -m pip install -r requirements-dev.txt
+pytest -q
+```
+
+The test suite covers:
+
+- Successful and unsuccessful authentication.
+- Customer claim creation and generated history.
+- Positive amount, incident-date and coverage validation.
+- Policy ownership checks.
+- Idempotent retries and key/payload conflicts.
+- Cross-customer claim access prevention.
+- Customer/admin role boundaries.
+- Valid and invalid status transitions.
+- Mandatory rejection reasons and audit history.
+
+Build the frontend:
+
+```bash
+cd frontend
+npm install
+npm run build
+```
+
+## Claim lifecycle
+
+```text
+submitted -> under_review -> approved -> settled
+                         \-> rejected
+```
+
+The API owns the transition rules. A customer cannot approve their own claim. A rejected or settled claim is terminal in this demo workflow. Rejection requires a reason, which is stored in the claim history.
+
+## API at a glance
+
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| `POST` | `/api/auth/login` | Public | Sign in and receive a JWT |
+| `GET` | `/api/auth/me` | Authenticated | Get the current account |
+| `GET` | `/api/policies` | Authenticated | List visible policies |
+| `POST` | `/api/claims` | Customer | Submit a claim |
+| `GET` | `/api/claims` | Authenticated | List visible claims; supports filters and pagination |
+| `GET` | `/api/claims/{id}` | Owner/Admin | Get claim details |
+| `GET` | `/api/claims/{id}/history` | Owner/Admin | Get the activity trail |
+| `PATCH` | `/api/claims/{id}/status` | Admin | Apply an allowed status transition |
+
+Full request and response details are in [`docs/api.md`](docs/api.md).
+
+## Engineering decisions worth discussing
+
+1. **Authorization lives in the API.** The frontend hides admin controls for customers, but every privileged operation is independently checked by the backend. Customer access to another customer's claim returns `404` rather than confirming that the claim exists.
+2. **Business rules are explicit.** A claim must belong to an active policy owned by the customer, have a positive amount, not exceed coverage and have a valid incident date.
+3. **Retries do not create duplicate claims.** The client supplies an idempotency key. The API stores a canonical request hash and enforces uniqueness per user. Reusing the key with a different payload returns `409 Conflict`.
+4. **Status changes are auditable.** Every transition records the previous and next state, actor, timestamp and optional note in a separate history table.
+5. **Keep the deployment proportional.** A modular monolith is the simplest architecture that meets this project's requirements. Future scale can be addressed with measured bottleneck analysis, not premature service splitting.
+
+## Known limitations and next steps
+
+This is a portfolio MVP, not a production insurance platform. Deliberate next steps include:
+
+- Add database migrations with Flask-Migrate/Alembic.
+- Move browser authentication to secure HttpOnly/SameSite cookies or a backend-for-frontend, then add refresh-token rotation, token revocation and rate limiting.
+- Add concurrency-safe transition updates and optimistic locking.
+- Add secure document upload with file type checks, size limits and malware scanning.
+- Add structured logs, correlation IDs, metrics and audit retention policies.
+- Add stronger field-level permissions, privacy controls and automated security tests.
+- Add end-to-end browser tests and a deployed demo with managed secrets.
+
+## License
+
+MIT. See [`LICENSE`](LICENSE).

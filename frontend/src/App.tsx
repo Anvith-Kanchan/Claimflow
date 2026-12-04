@@ -1,0 +1,368 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { FormEvent, ReactNode } from 'react';
+import {
+  Activity, ArrowRight, ArrowUpRight, Bell, Check, CheckCircle2,
+  ChevronDown, CircleHelp, Clock3, FileCheck2, FileText, Filter,
+  LayoutDashboard, LogOut, Menu, Plus, Search, ShieldCheck, Sparkles, X,
+} from 'lucide-react';
+import { ApiError, api, getToken, saveToken } from './api';
+import type { Claim, ClaimHistoryEvent, ClaimStatus, Policy, User } from './types';
+
+const currency = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
+const dateFormatter = new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+const statusLabels: Record<ClaimStatus, string> = {
+  submitted: 'Submitted',
+  under_review: 'Under review',
+  approved: 'Approved',
+  rejected: 'Rejected',
+  settled: 'Settled',
+};
+
+function formatDate(value: string) {
+  return dateFormatter.format(new Date(value));
+}
+
+function StatusBadge({ status }: { status: ClaimStatus }) {
+  return <span className={`status-badge status-${status}`}><span className="status-dot" />{statusLabels[status]}</span>;
+}
+
+function Brand({ compact = false }: { compact?: boolean }) {
+  return <div className={`brand ${compact ? 'brand-compact' : ''}`}>
+    <div className="brand-mark"><ShieldCheck size={19} strokeWidth={2.4} /></div>
+    {!compact && <div className="brand-name">claim<span>flow</span></div>}
+  </div>;
+}
+
+function LoginScreen({ onLogin }: { onLogin: (email: string, password: string) => Promise<void> }) {
+  const [email, setEmail] = useState('alex@claimflow.demo');
+  const [password, setPassword] = useState('Customer123!');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      await onLogin(email, password);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to sign in.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const fillDemo = (role: 'customer' | 'admin') => {
+    if (role === 'admin') {
+      setEmail('admin@claimflow.demo');
+      setPassword('Admin123!');
+    } else {
+      setEmail('alex@claimflow.demo');
+      setPassword('Customer123!');
+    }
+    setError('');
+  };
+
+  return <main className="login-page">
+    <section className="login-story">
+      <div className="story-top"><Brand /><span className="story-kicker">INSURANCE, MADE CLEAR.</span></div>
+      <div className="story-content">
+        <div className="eyebrow"><Sparkles size={14} /> A calmer claims experience</div>
+        <h1>Clarity when<br /><em>it matters most.</em></h1>
+        <p>One place to submit, review and follow every claim — with the details and next steps always in view.</p>
+        <div className="story-proof">
+          <div className="proof-icon"><Check size={16} /></div>
+          <div><strong>Every step, accounted for.</strong><span>Transparent status updates and a complete activity trail.</span></div>
+        </div>
+      </div>
+      <div className="story-bottom"><span>BUILT FOR PEOPLE, NOT PAPERWORK.</span><span>CLAIMFLOW / 01</span></div>
+      <div className="story-orb orb-one" /><div className="story-orb orb-two" />
+    </section>
+    <section className="login-panel">
+      <div className="login-panel-inner">
+        <div className="mobile-brand"><Brand /></div>
+        <div className="login-heading"><span className="eyebrow">WELCOME BACK</span><h2>Sign in to ClaimFlow</h2><p>Enter your account details to continue.</p></div>
+        <form className="login-form" onSubmit={submit}>
+          <label>Email address<input type="email" autoComplete="username" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" required /></label>
+          <label>Password<input type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Enter your password" required /></label>
+          {error && <div className="form-error"><X size={15} />{error}</div>}
+          <button className="button button-primary button-full" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'} <ArrowRight size={17} /></button>
+        </form>
+        <div className="demo-divider"><span />DEMO ACCESS<span /></div>
+        <div className="demo-buttons">
+          <button type="button" className="demo-button" onClick={() => fillDemo('customer')}><span className="demo-avatar avatar-customer">AM</span><span><strong>Customer demo</strong><small>Submit and track claims</small></span><ArrowRight size={16} /></button>
+          <button type="button" className="demo-button" onClick={() => fillDemo('admin')}><span className="demo-avatar avatar-admin">ML</span><span><strong>Admin demo</strong><small>Review and process claims</small></span><ArrowRight size={16} /></button>
+        </div>
+        <p className="login-footnote">Demo environment · Use the sample accounts above</p>
+      </div>
+    </section>
+  </main>;
+}
+
+function StatCard({ icon, label, value, hint, tone }: { icon: ReactNode; label: string; value: string; hint: string; tone: string }) {
+  return <article className="stat-card">
+    <div className={`stat-icon ${tone}`}>{icon}</div>
+    <div className="stat-label">{label}</div>
+    <div className="stat-value">{value}</div>
+    <div className="stat-hint">{hint}</div>
+  </article>;
+}
+
+function EmptyState({ onCreate, isAdmin }: { onCreate?: () => void; isAdmin: boolean }) {
+  return <div className="empty-state">
+    <div className="empty-icon"><FileText size={24} /></div>
+    <h3>No claims found</h3>
+    <p>{isAdmin ? 'There are no claims matching the current filters.' : 'When you submit a claim, its progress will appear here.'}</p>
+    {onCreate && <button className="button button-primary" onClick={onCreate}><Plus size={16} /> Submit a claim</button>}
+  </div>;
+}
+
+function ClaimTable({ claims, isAdmin, onSelect, onCreate }: {
+  claims: Claim[]; isAdmin: boolean; onSelect: (claim: Claim) => void; onCreate?: () => void;
+}) {
+  if (claims.length === 0) return <EmptyState onCreate={onCreate} isAdmin={isAdmin} />;
+  return <div className="table-wrap">
+    <table className="claims-table">
+      <thead><tr><th>Claim details</th>{isAdmin && <th>Customer</th>}<th>Incident date</th><th>Claim amount</th><th>Status</th><th /></tr></thead>
+      <tbody>{claims.map(claim => <tr key={claim.id} onClick={() => onSelect(claim)} tabIndex={0} onKeyDown={e => e.key === 'Enter' && onSelect(claim)}>
+        <td><div className="claim-id">{claim.claim_number}</div><div className="claim-policy">Policy {claim.policy_number}</div></td>
+        {isAdmin && <td><div className="customer-cell">{claim.customer?.name || 'Customer'}</div><div className="claim-policy">{claim.customer?.email}</div></td>}
+        <td className="muted-cell">{formatDate(claim.incident_date)}</td>
+        <td className="amount-cell">{currency.format(claim.claim_amount)}</td>
+        <td><StatusBadge status={claim.status} /></td>
+        <td><button className="icon-button row-arrow" aria-label={`View ${claim.claim_number}`} onClick={e => { e.stopPropagation(); onSelect(claim); }}><ArrowRight size={17} /></button></td>
+      </tr>)}</tbody>
+    </table>
+  </div>;
+}
+
+function CreateClaimModal({ policies, onClose, onCreated }: {
+  policies: Policy[]; onClose: () => void; onCreated: (claim: Claim) => void;
+}) {
+  const [policyNumber, setPolicyNumber] = useState(policies[0]?.policy_number || '');
+  const [incidentDate, setIncidentDate] = useState('');
+  const [amount, setAmount] = useState('');
+  const [description, setDescription] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      const idempotencyKey = crypto.randomUUID();
+      const response = await api.createClaim({
+        policy_number: policyNumber,
+        incident_date: incidentDate,
+        claim_amount: Number(amount),
+        description: description.trim(),
+      }, idempotencyKey);
+      onCreated(response.item);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to submit claim.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return <div className="modal-backdrop" role="presentation" onMouseDown={e => e.target === e.currentTarget && onClose()}>
+    <section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="new-claim-title">
+      <div className="modal-header"><div><span className="eyebrow">NEW REQUEST</span><h2 id="new-claim-title">Submit a claim</h2></div><button className="icon-button" onClick={onClose} aria-label="Close"><X size={19} /></button></div>
+      <p className="modal-intro">Share a few details about the incident. You can track the claim as it moves through review.</p>
+      <form onSubmit={submit} className="claim-form">
+        <label>Policy<select value={policyNumber} onChange={e => setPolicyNumber(e.target.value)} required>{policies.map(policy => <option key={policy.id} value={policy.policy_number}>{policy.policy_number} · {policy.policy_type}</option>)}</select></label>
+        <div className="form-grid"><label>Incident date<input type="date" value={incidentDate} max={new Date().toISOString().slice(0, 10)} onChange={e => setIncidentDate(e.target.value)} required /></label><label>Claim amount (₹)<input type="number" min="1" step="0.01" value={amount} onChange={e => setAmount(e.target.value)} placeholder="e.g. 25000" required /></label></div>
+        <label>What happened?<textarea value={description} onChange={e => setDescription(e.target.value)} minLength={20} maxLength={2000} rows={4} placeholder="Describe the incident and the damage (20–2,000 characters)…" required /></label>
+        <div className="form-foot"><span>{description.length}/2,000 characters</span><span>Amounts are checked against policy coverage.</span></div>
+        {error && <div className="form-error"><X size={15} />{error}</div>}
+        <div className="modal-actions"><button type="button" className="button button-secondary" onClick={onClose}>Cancel</button><button type="submit" className="button button-primary" disabled={busy || !policies.length}>{busy ? 'Submitting…' : 'Submit claim'} <ArrowRight size={16} /></button></div>
+      </form>
+    </section>
+  </div>;
+}
+
+function ClaimDetail({ claim, user, history, onClose, onStatusUpdated }: {
+  claim: Claim; user: User; history: ClaimHistoryEvent[]; onClose: () => void; onStatusUpdated: (claim: Claim) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState('');
+  const [error, setError] = useState('');
+  const [showReject, setShowReject] = useState(false);
+  const isAdmin = user.role === 'admin';
+
+  const updateStatus = async (nextStatus: ClaimStatus) => {
+    setBusy(true);
+    setError('');
+    try {
+      const response = await api.updateStatus(claim.id, nextStatus, note);
+      onStatusUpdated(response.item);
+      setNote('');
+      setShowReject(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to update claim.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return <div className="drawer-backdrop" role="presentation" onMouseDown={e => e.target === e.currentTarget && onClose()}>
+    <aside className="detail-drawer" role="dialog" aria-modal="true" aria-labelledby="detail-title">
+      <div className="drawer-top"><span className="eyebrow">CLAIM DETAILS</span><button className="icon-button" onClick={onClose} aria-label="Close details"><X size={19} /></button></div>
+      <div className="detail-heading"><div><div className="detail-id">{claim.claim_number}</div><h2 id="detail-title">{currency.format(claim.claim_amount)}</h2><div className="detail-subtitle">Policy {claim.policy_number} · {claim.policy_type}</div></div><StatusBadge status={claim.status} /></div>
+      {claim.customer && <div className="detail-customer"><span className="detail-customer-avatar">{claim.customer.name.split(' ').map(part => part[0]).slice(0, 2).join('')}</span><div><strong>{claim.customer.name}</strong><small>{claim.customer.email}</small></div></div>}
+      <div className="detail-section"><div className="section-title">Incident information</div><div className="detail-grid"><div><span>Incident date</span><strong>{formatDate(claim.incident_date)}</strong></div><div><span>Submitted</span><strong>{formatDate(claim.created_at)}</strong></div></div><p className="incident-description">{claim.description}</p></div>
+      <div className="detail-section"><div className="section-title">Activity history <span>{history.length} events</span></div>
+        <div className="timeline">{history.map((event, index) => <div className="timeline-item" key={event.id}><div className={`timeline-marker ${index === history.length - 1 ? 'timeline-current' : ''}`}><Check size={12} /></div><div className="timeline-content"><div className="timeline-title">{statusLabels[event.to_status]}</div><div className="timeline-meta">{event.actor} · {formatDate(event.created_at)}</div>{event.note && <p>{event.note}</p>}</div></div>)}</div>
+      </div>
+      {isAdmin && claim.status !== 'rejected' && claim.status !== 'settled' && <div className="admin-actions"><div className="section-title">Review actions</div>
+        {claim.status === 'submitted' && <button className="button button-primary button-full" disabled={busy} onClick={() => updateStatus('under_review')}>Start review <ArrowRight size={16} /></button>}
+        {claim.status === 'under_review' && <><button className="button button-primary button-full" disabled={busy} onClick={() => updateStatus('approved')}>Approve claim <CheckCircle2 size={16} /></button>{!showReject ? <button className="button button-danger button-full" disabled={busy} onClick={() => setShowReject(true)}>Reject claim</button> : <div className="reject-box"><label>Rejection reason<textarea rows={3} minLength={10} value={note} onChange={e => setNote(e.target.value)} placeholder="Explain why this claim is being rejected…" /></label><div className="reject-actions"><button className="button button-secondary" onClick={() => { setShowReject(false); setNote(''); }}>Cancel</button><button className="button button-danger" disabled={busy || note.trim().length < 10} onClick={() => updateStatus('rejected')}>Confirm rejection</button></div></div>}</>}
+        {claim.status === 'approved' && <button className="button button-primary button-full" disabled={busy} onClick={() => updateStatus('settled')}>Mark as settled <CheckCircle2 size={16} /></button>}
+        {error && <div className="form-error"><X size={15} />{error}</div>}
+      </div>}
+      <div className="drawer-footer"><ShieldCheck size={15} /> Claim updates are recorded in the activity history.</div>
+    </aside>
+  </div>;
+}
+
+function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
+  const [claims, setClaims] = useState<Claim[]>([]);
+  const [policies, setPolicies] = useState<Policy[]>([]);
+  const [activeView, setActiveView] = useState<'overview' | 'claims'>('overview');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [search, setSearch] = useState('');
+  const [searchValue, setSearchValue] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [showCreate, setShowCreate] = useState(false);
+  const [selectedClaim, setSelectedClaim] = useState<Claim | null>(null);
+  const [history, setHistory] = useState<ClaimHistoryEvent[]>([]);
+  const [mobileMenu, setMobileMenu] = useState(false);
+  const isAdmin = user.role === 'admin';
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setLoadError('');
+    try {
+      const [claimResponse, policyResponse] = await Promise.all([
+        api.claims({ status: statusFilter, q: search }),
+        api.policies(),
+      ]);
+      setClaims(claimResponse.items);
+      setPolicies(policyResponse.items);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        saveToken(null);
+        onLogout();
+        return;
+      }
+      setLoadError(err instanceof Error ? err.message : 'Unable to load the dashboard.');
+    } finally {
+      setLoading(false);
+    }
+  }, [statusFilter, search, onLogout]);
+
+  useEffect(() => { void load(); }, [load]);
+
+  useEffect(() => {
+    if (!selectedClaim) {
+      setHistory([]);
+      return;
+    }
+    api.history(selectedClaim.id).then(response => setHistory(response.items)).catch(() => setHistory([]));
+  }, [selectedClaim?.id]);
+
+  const stats = useMemo(() => ({
+    total: claims.length,
+    pending: claims.filter(c => c.status === 'submitted' || c.status === 'under_review').length,
+    approved: claims.filter(c => c.status === 'approved' || c.status === 'settled').length,
+    settled: claims.filter(c => c.status === 'settled').reduce((sum, c) => sum + c.claim_amount, 0),
+  }), [claims]);
+
+  const submitSearch = (event: FormEvent) => {
+    event.preventDefault();
+    setSearch(searchValue.trim());
+    setActiveView('claims');
+  };
+
+  const handleCreated = (claim: Claim) => {
+    setShowCreate(false);
+    setSelectedClaim(claim);
+    void load();
+  };
+
+  const handleStatusUpdated = (updated: Claim) => {
+    setClaims(current => current.map(claim => claim.id === updated.id ? updated : claim));
+    setSelectedClaim(updated);
+    api.history(updated.id).then(response => setHistory(response.items)).catch(() => undefined);
+  };
+
+  return <div className="app-shell">
+    <aside className={`sidebar ${mobileMenu ? 'sidebar-open' : ''}`}>
+      <div className="sidebar-brand"><Brand /><button className="icon-button mobile-close" onClick={() => setMobileMenu(false)}><X size={18} /></button></div>
+      <div className="workspace-label">WORKSPACE</div>
+      <nav className="side-nav">
+        <button className={activeView === 'overview' ? 'nav-item active' : 'nav-item'} onClick={() => { setActiveView('overview'); setMobileMenu(false); }}><LayoutDashboard size={18} />Overview</button>
+        <button className={activeView === 'claims' ? 'nav-item active' : 'nav-item'} onClick={() => { setActiveView('claims'); setMobileMenu(false); }}><FileCheck2 size={18} />{isAdmin ? 'All claims' : 'My claims'}<span className="nav-count">{claims.length}</span></button>
+      </nav>
+      <div className="sidebar-spacer" />
+      <div className="sidebar-help"><div className="help-icon"><CircleHelp size={17} /></div><strong>Need a hand?</strong><span>Keep every claim moving with clear next steps.</span></div>
+      <div className="sidebar-user"><div className={`user-avatar ${isAdmin ? 'user-admin' : ''}`}>{user.name.split(' ').map(part => part[0]).slice(0, 2).join('')}</div><div className="user-meta"><strong>{user.name}</strong><span>{isAdmin ? 'Claims administrator' : 'Policy holder'}</span></div><button className="icon-button logout-button" onClick={onLogout} aria-label="Sign out"><LogOut size={17} /></button></div>
+    </aside>
+    {mobileMenu && <button className="mobile-scrim" onClick={() => setMobileMenu(false)} aria-label="Close navigation" />}
+    <main className="main-area">
+      <header className="topbar"><div className="topbar-left"><button className="icon-button mobile-menu-button" onClick={() => setMobileMenu(true)} aria-label="Open navigation"><Menu size={20} /></button><div className="breadcrumb">Workspace <span>/</span> <strong>{activeView === 'overview' ? 'Overview' : isAdmin ? 'All claims' : 'My claims'}</strong></div></div><div className="topbar-right"><div className="environment-pill"><span />Demo workspace</div><button className="icon-button notification-button" aria-label="Notifications"><Bell size={18} /><i /></button><div className={`topbar-avatar ${isAdmin ? 'user-admin' : ''}`}>{user.name.split(' ').map(part => part[0]).slice(0, 2).join('')}</div></div></header>
+      <div className="page-content">
+        <section className="page-heading"><div><div className="eyebrow">{isAdmin ? 'CLAIMS OPERATIONS' : 'YOUR COVERAGE, IN VIEW'}</div><h1>{activeView === 'overview' ? (isAdmin ? 'Claims overview' : `Good to see you, ${user.name.split(' ')[0]}`) : (isAdmin ? 'All claims' : 'Your claims')}</h1><p>{isAdmin ? 'Review incoming requests and keep every claim moving.' : 'Everything related to your claims, together in one place.'}</p></div>{!isAdmin && <button className="button button-primary" onClick={() => setShowCreate(true)}><Plus size={17} /> New claim</button>}</section>
+        {loadError && <div className="error-banner"><Activity size={17} /><span>{loadError}</span><button onClick={() => void load()}>Retry</button></div>}
+        {activeView === 'overview' && <>
+          <section className="stats-grid">
+            <StatCard icon={<FileText size={19} />} label="Total claims" value={String(stats.total)} hint="In your current view" tone="stat-blue" />
+            <StatCard icon={<Clock3 size={19} />} label="Awaiting action" value={String(stats.pending)} hint="Submitted or under review" tone="stat-amber" />
+            <StatCard icon={<CheckCircle2 size={19} />} label="Approved & settled" value={String(stats.approved)} hint="Positive claim outcomes" tone="stat-green" />
+            <StatCard icon={<Activity size={19} />} label="Settled amount" value={currency.format(stats.settled)} hint="Across settled claims" tone="stat-violet" />
+          </section>
+          <section className="insight-banner"><div className="insight-icon"><Sparkles size={18} /></div><div><strong>{isAdmin ? 'A clear queue creates a better experience.' : 'Stay informed at every step.'}</strong><span>{isAdmin ? 'Open a claim to review its details, update its status and leave a note for the audit trail.' : 'Open any claim to see its current status and the full activity history.'}</span></div><ArrowUpRight size={18} className="insight-arrow" /></section>
+        </>}
+        <section className="claims-section">
+          <div className="section-toolbar"><div><h2>{activeView === 'overview' ? 'Recent claims' : 'Claim register'}</h2><p>{isAdmin ? 'A live view of submitted customer requests.' : 'A history of the requests linked to your policy.'}</p></div><div className="toolbar-actions"><form className="search-box" onSubmit={submitSearch}><Search size={16} /><input value={searchValue} onChange={e => setSearchValue(e.target.value)} placeholder="Search claims" aria-label="Search claims" /><button type="submit" aria-label="Apply search"><ArrowRight size={15} /></button></form><div className="filter-select"><Filter size={15} /><select value={statusFilter} onChange={e => { setStatusFilter(e.target.value); setActiveView('claims'); }} aria-label="Filter by status"><option value="all">All statuses</option><option value="submitted">Submitted</option><option value="under_review">Under review</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="settled">Settled</option></select><ChevronDown size={14} /></div></div></div>
+          {loading ? <div className="loading-state"><div className="spinner" />Loading claims…</div> : <ClaimTable claims={activeView === 'overview' ? claims.slice(0, 5) : claims} isAdmin={isAdmin} onSelect={setSelectedClaim} onCreate={!isAdmin ? () => setShowCreate(true) : undefined} />}
+          {!loading && activeView === 'overview' && claims.length > 5 && <button className="view-all-button" onClick={() => setActiveView('claims')}>View all claims <ArrowRight size={15} /></button>}
+        </section>
+        {!isAdmin && <section className="policy-card"><div className="policy-card-icon"><ShieldCheck size={19} /></div><div className="policy-card-copy"><strong>Your active policies</strong><span>{policies.length ? `${policies.length} policy linked to your account` : 'No active policies found'}</span></div><div className="policy-list">{policies.map(policy => <div className="policy-pill" key={policy.id}><span>{policy.policy_number}</span><small>{currency.format(policy.coverage_amount)} cover</small></div>)}</div></section>}
+        <footer className="page-footer"><span>© 2026 ClaimFlow · Independent demonstration project</span><span><ShieldCheck size={13} /> Your information stays in this demo environment</span></footer>
+      </div>
+    </main>
+    {showCreate && <CreateClaimModal policies={policies} onClose={() => setShowCreate(false)} onCreated={handleCreated} />}
+    {selectedClaim && <ClaimDetail claim={selectedClaim} user={user} history={history} onClose={() => setSelectedClaim(null)} onStatusUpdated={handleStatusUpdated} />}
+  </div>;
+}
+
+export default function App() {
+  const [user, setUser] = useState<User | null>(null);
+  const [checkingSession, setCheckingSession] = useState(true);
+
+  useEffect(() => {
+    if (!getToken()) {
+      setCheckingSession(false);
+      return;
+    }
+    api.me().then(response => setUser(response.user)).catch(() => saveToken(null)).finally(() => setCheckingSession(false));
+  }, []);
+
+  const handleLogin = async (email: string, password: string) => {
+    const response = await api.login(email, password);
+    saveToken(response.access_token);
+    setUser(response.user);
+  };
+
+  const handleLogout = useCallback(() => {
+    saveToken(null);
+    setUser(null);
+  }, []);
+
+  if (checkingSession) return <div className="full-loading"><div className="spinner" />Opening your workspace…</div>;
+  if (!user) return <LoginScreen onLogin={handleLogin} />;
+  return <Dashboard user={user} onLogout={handleLogout} />;
+}
