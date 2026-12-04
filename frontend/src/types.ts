@@ -43,3 +43,43 @@ export interface PaginatedClaims {
   items: Claim[];
   pagination: { page: number; per_page: number; total: number; pages: number };
 }
+
+export interface SettlementAuditDeductionInput {
+  type: string;
+  amount: string | number;
+  reason: string;
+  policy_clause: string;
+}
+
+export interface SettlementAuditInput {
+  garage_invoice: string | number;
+  assessed_amount: string | number;
+  actual_payout: string | number;
+  deductions: SettlementAuditDeductionInput[];
+  policy_add_ons: string[];
+}
+
+export interface SettlementAuditFlag {
+  code: string;
+  severity: 'info' | 'review' | 'warning';
+  title: string;
+  detail: string;
+}
+
+export interface SettlementAuditResult {
+  totals: {
+    garage_invoice: string;
+    surveyor_assessed: string;
+    assessment_gap: string;
+    itemised_deductions: string;
+    actual_payout: string;
+    calculated_payout: string;
+    unexplained_difference: string;
+    invoice_less_payout: string;
+  };
+  deductions: Array<SettlementAuditDeductionInput & { label: string }>;
+  policy_add_ons: string[];
+  flags: SettlementAuditFlag[];
+  questions_to_ask: string[];
+  disclaimer: string;
+}

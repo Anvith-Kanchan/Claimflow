@@ -53,3 +53,9 @@ Transitions are enforced on the server. Customers can create and read their own 
 ## Production hardening opportunities
 
 This repository is a learning/demo application, not an insurance production system. A production deployment would need managed secrets, short-lived access tokens with refresh/revocation, rate limiting, stronger audit retention, migrations, structured observability, malware-scanned document uploads, privacy controls, idempotency-key expiry, database backups, threat modelling and deployment-specific security headers.
+
+## ClaimFlow Lens: settlement audit
+
+The settlement review is a pure calculation in `backend/app/settlement_audit.py`, exposed through an authenticated, object-authorised route. It accepts user-entered invoice, assessment, deduction and payout figures and returns deterministic arithmetic checks and evidence prompts. The calculation has no database writes and does not alter claim status. This separation makes the business rules straightforward to test independently of Flask.
+
+The frontend launcher is mounted separately from the claim dashboard. It submits figures to the API, displays reconciliation totals and flags, and prepares a neutral explanation request. Policy add-ons are self-reported in this MVP; uploaded policy-document verification is deliberately not claimed.

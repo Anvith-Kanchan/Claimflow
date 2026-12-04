@@ -15,6 +15,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from .extensions import db
 from .models import Claim, ClaimHistory, IdempotencyRecord, Policy, User
+from .settlement_audit import SettlementAuditError, build_settlement_audit
 
 api = Blueprint("api", __name__)
 
@@ -262,9 +263,30 @@ def get_claim_history(claim_id: int):
     return jsonify({"items": [event.to_dict() for event in claim.history]})
 
 
+@api.post("/claims/<int:claim_id>/settlement-audit")
+@jwt_required()
+def audit_claim_settlement(claim_id: int):
+    """Check payout arithmetic and highlight evidence gaps for an owned claim."""
+    user = current_user()
+    if user is None:
+        return error_response("unauthorized", "The user account no longer exists.", 401)
+    claim = claim_access_or_404(claim_id, user)
+    if claim is None:
+        return error_response("not_found", "Claim not found.", 404)
+
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return error_response("validation_error", "A JSON object is required.", 400)
+    try:
+        result = build_settlement_audit(payload)
+    except SettlementAuditError as exc:
+        return error_response("validation_error", str(exc), 400)
+    return jsonify({"item": result, "claim_number": claim.claim_number})
+
+
 @api.patch("/claims/<int:claim_id>/status")
 @require_role("admin")
-def update_claim_status(claim_id: int):
+def update_claim_status(claim_id: Int):
     admin = current_user()
     claim = db.session.get(Claim, claim_id)
     if claim is None:

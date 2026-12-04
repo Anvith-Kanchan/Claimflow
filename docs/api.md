@@ -92,3 +92,27 @@ A rejection requires a reason of at least 10 characters. Invalid transitions ret
 ```
 
 Common HTTP statuses: `400` validation error, `401` missing/invalid authentication, `403` role restriction, `404` missing or inaccessible claim, `409` transition/idempotency conflict, and `503` database operation failure.
+
+## Settlement transparency review
+
+| Method | Endpoint | Access | Purpose |
+|---|---|---|---|
+| POST | `/api/claims/{id}/settlement-audit` | Claim owner / admin | Reconcile invoice, surveyor assessment, itemised deductions and payout |
+
+Example body:
+
+```json
+{
+  "garage_invoice": "42500.00",
+  "assessed_amount": "36400.00",
+  "actual_payout": "28900.00",
+  "deductions": [
+    {"type":"depreciation","amount":"5200","reason":"Depreciation applied to replacement parts","policy_clause":""},
+    {"type":"compulsory_deductible","amount":"1000","reason":"Compulsory deductible","policy_clause":""},
+    {"type":"consumables","amount":"1300","reason":"Consumables not admitted","policy_clause":""}
+  ],
+  "policy_add_ons": ["zero_depreciation"]
+}
+```
+
+The endpoint is read-only: it does not change claim status or persist submitted settlement figures. It returns deterministic arithmetic checks, review flags and neutral questions. Add-ons are user-reported and must be checked against the policy schedule and wording. A flag is not a coverage decision or a finding of insurer wrongdoing.
