@@ -81,3 +81,20 @@ A flag means **“verify this and ask for evidence”**, not **“the insurer is
 5. Generate a grievance/escalation dossier from the actual evidence, without promising an outcome.
 
 Health-claim cashless timelines are a possible separate future module. They are deliberately outside this motor-claim MVP so the product stays focused and demonstrable.
+## Other high-impact problems we evaluated
+
+### Health-claim cashless delays
+
+A Lok Sabha answer reported 73,729 grievances relating to health-insurance claims on Bima Bharosa through February 2026. The figure covers health-claim grievances broadly; it is not a count of rejected claims. Separately, the Ministry of Finance confirmed IRDAI's prescribed cashless timelines: decide pre-authorisation within one hour and final discharge authorisation within three hours. A useful future feature is a patient-owned timeline that records hospital request, insurer/TPA response and discharge approval timestamps, then assembles the evidence if a deadline appears to have been missed. This is a different workflow from motor settlement reconciliation.
+
+Sources: [Lok Sabha answer – health insurance claim grievances (2026)](https://sansad.in/getFile/loksabhaquestions/annex/187/AU5816_xz9Ew6.pdf?source=pqals#page=2); [PIB – Health insurance sector and prescribed cashless timelines (26 March 2026)](https://www.pib.gov.in/newsite/erelcontent.aspx?lang=2&reg=48&relid=286915).
+
+### Mis-selling and unfair business practices
+
+A Rajya Sabha answer reported 26,667 grievances classified as Unfair Business Practices in FY 2024–25, equal to 10.34% of all Bima Bharosa complaints. The category includes mis-selling and other unfair practices; it should not be described as a pure mis-selling count. A future policy-purchase checker could compare the proposal form, Customer Information Sheet and issued policy to highlight discrepancies in waiting periods, exclusions, sum insured, add-ons and declared information. It should show source-page evidence and let the user confirm, not make an automated legal conclusion.
+
+Source: [Rajya Sabha starred question on mis-selling practices (17 March 2026)](https://sansad.in/getFile/annex/270/AS269_fjARWi.pdf?source=pqars#page=2).
+
+### Why the first MVP stays with motor settlements
+
+The motor workflow has a compact, demonstrable evidence chain: invoice → surveyor assessment → itemised deductions → payout. Its arithmetic can be checked deterministically and each unexplained difference can become a specific request for a clause reference or surveyor note. Health cashless-delay tracking and policy-sale suitability checks are valuable, but they require different inputs and workflows. Keeping them as separate modules makes the first version focused and testable.
