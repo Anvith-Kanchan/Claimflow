@@ -98,7 +98,7 @@ Start the API:
 python run.py
 ```
 
-The API is available at `http://localhost:5000`. A health check is available at `http://localhost:5000/api/health`.
+The API is available at `http://localhost:5000`. A health check is available at `http://localhost:5000/api/health`. Claim incident dates are validated in `APP_TIMEZONE` (default: `Asia/Kolkata`) so the browser and API agree around midnight IST.
 
 ### 2. Start the frontend
 
