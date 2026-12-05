@@ -274,6 +274,11 @@ export default function SettlementAuditLauncher({ initialClaim, embedded = false
     });
   };
 
+  const updateDeduction = (id: number, field: keyof DeductionDraft, value: string) => {
+    setDeductions(current => current.map(item => item.id === id ? { ...item, [field]: value } : item));
+    setResult(null);
+  };
+
   const runAudit = async (event: FormEvent) => {
     event.preventDefault();
     await executeAudit(buildPayload());
@@ -314,7 +319,7 @@ export default function SettlementAuditLauncher({ initialClaim, embedded = false
     setInvoice(String(input.garage_invoice));
     setAssessed(String(input.assessed_amount));
     setPayout(String(input.actual_payout));
-    setDeductions(input.deductions.map((item, index) => ({ id: index + 1, ...item })));
+    setDeductions(input.deductions.map((item, index) => ({ id: index + 1, ...item, amount: String(item.amount) })));
     setZeroDep(input.policy_add_ons.includes('zero_depreciation'));
     setConsumablesCover(input.policy_add_ons.includes('consumables_cover'));
     setEngineProtect(input.policy_add_ons.includes('engine_protect'));
