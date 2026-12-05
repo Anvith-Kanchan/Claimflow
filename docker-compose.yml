@@ -52,7 +52,7 @@ services:
     image: caddy:2-alpine
     profiles: ["production"]
     environment:
-      DOMAIN: ${DOMAIN:?Set DOMAIN in the root .env file}
+      DOMAIN: ${DOMAIN:-localhost}
     ports:
       - "80:80"
       - "443:443"
@@ -66,3 +66,5 @@ services:
 
 volumes:
   claimflow-postgres:
+  caddy_data:
+  caddy_config:
