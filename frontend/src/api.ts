@@ -1,4 +1,4 @@
-import type { Claim, ClaimHistoryEvent, PaginatedClaims, Policy, User, SettlementAuditInput, SettlementAuditResult, SettlementExtractionDraft, SavedSettlementAudit } from './types';
+import type { Claim, ClaimHistoryEvent, PaginatedClaims, Policy, User, SettlementAuditInput, SettlementAuditResult, SettlementExtractionDraft, SavedSettlementAudit, PolicyClauseReview } from './types';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api';
 const TOKEN_KEY = 'claimflow_access_token';
@@ -101,6 +101,16 @@ export const api = {
   async deleteSettlementAudit(claimId: number, auditId: number) {
     return request<{ deleted: boolean }>(`/claims/${claimId}/settlement-audits/${auditId}`, {
       method: 'DELETE',
+    });
+  },
+  async reviewPolicyClauses(claimId: number, payload: {
+    source_text: string;
+    source_name?: string;
+    deductions: Array<{ type: string; reason: string; policy_clause: string }>;
+  } | FormData) {
+    return request<{ item: PolicyClauseReview; claim_number: string }>(\`/claims/\${claimId}/policy-clause-review\`, {
+      method: 'POST',
+      body: payload instanceof FormData ? payload : JSON.stringify(payload),
     });
   },
   async extractSettlement(claimId: number, payload: { source_text: string; source_name?: string } | FormData) {
