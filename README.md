@@ -85,14 +85,6 @@ This is transparent passage retrieval, not semantic policy interpretation. A can
 
 Limits: selectable-text PDFs only, up to 4 MB and 10 pages; pasted / extracted text up to 30,000 characters. Scanned PDFs and image-only documents are not OCR-processed by this MVP.
 
-### Policy Clause Finder
-
-The Policy Clause Finder is separate from AI settlement extraction. Upload a selectable-text policy PDF or paste wording and it searches the current deduction categories and descriptions using local keyword matching. It returns up to three candidate excerpts per deduction, detected headings, matched terms and page numbers where available. It requires **no OpenAI API key**, makes no external model call and does not save the supplied policy source.
-
-This is transparent passage retrieval, not semantic policy interpretation. A candidate passage is not proof that a deduction is valid or invalid, and no candidate found does not prove that the policy lacks an applicable provision. The user must read the full clause with the schedule, definitions, add-ons, endorsements, exclusions and claim facts. Retrieved passages are not automatically inserted into the settlement audit's policy-clause field.
-
-Limits: selectable-text PDFs only, up to 4 MB and 10 pages; pasted / extracted text up to 30,000 characters. Scanned PDFs and image-only documents are not OCR-processed by this MVP.
-
 ### Saved audit snapshots
 
 Saving is optional and requires an explicit user action. The server recomputes the audit before storing it; it does not trust a client-supplied result. A saved snapshot contains normalized figures, deduction descriptions, optional rule inputs and the deterministic result / flags / questions. The uploaded PDF, image and pasted source text are not saved. Users can reopen or delete snapshots; customers can delete only snapshots they created, while administrators can delete snapshots for accessible claims.
