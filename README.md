@@ -4,7 +4,7 @@
 
 **An evidence-first motor-claim settlement transparency tool built with React, TypeScript and Flask.**
 
-**ClaimFlow Lens** helps a policyholder understand how a motor-claim settlement was calculated. It brings the garage invoice, surveyor assessment, itemised deductions and actual insurer payout into one review, highlights arithmetic gaps and missing explanations, and prepares clear questions to take back to the insurer.
+**ClaimFlow Lens** helps a policyholder understand how a motor-claim settlement was calculated. It reconciles the garage invoice, surveyor assessment, itemised deductions and actual insurer payout; retrieves candidate passages from the customer's own policy wording for each entered deduction; and prepares evidence-linked questions to take back to the insurer.
 
 The product is designed around one principle: **make every rupee explainable without pretending that a calculation is a coverage decision.**
 
@@ -18,7 +18,7 @@ The product is designed around one principle: **make every rupee explainable wit
 | Frontend | React 19, TypeScript, Vite |
 | Backend | Python, Flask, SQLAlchemy |
 | Persistence | SQLite locally; PostgreSQL in Docker Compose |
-| AI-assisted step | Consent-based document extraction into a reviewable draft |
+| Policy evidence step | Local keyword retrieval of candidate policy passages; no external API key |\n| AI-assisted step | Optional, consent-based settlement-document extraction into a reviewable draft |
 | Calculation step | Deterministic server-side settlement audit using Decimal arithmetic |
 | Tests | pytest, TypeScript/Vite production build, GitHub Actions CI |
 
@@ -31,9 +31,9 @@ ClaimFlow is more than a form that calculates a difference. It connects evidence
 3. **Extract a draft (optional).** After explicit consent, the configured AI provider proposes the invoice amount, assessment, payout and deductions. The draft includes source excerpts and page markers where available.
 4. **Verify and confirm.** Text excerpts are checked against the supplied text and the extracted amount. Image results require visual verification against the preview. The user reviews and confirms the draft, then can edit every field. AI output is never treated as the final calculation.
 5. **Run the deterministic audit.** The Flask API recalculates the settlement using the submitted figures and claim / policy context. No language model is used for the arithmetic.
-6. **Understand the result.** A rupee waterfall reconciles invoice → surveyor assessment → itemised deductions → calculated payout → actual payout. Flags identify inconsistencies or evidence that is worth requesting; the product also prepares neutral questions for the insurer.
-7. **Choose what to retain or send.** The user can explicitly save a source-document-free audit snapshot, copy an explanation request, or prepare an escalation pack.
-8. **Apply an admin guardrail.** Before an administrator marks an approved claim as settled, the API requires a fresh settlement review. Review / warning findings require explicit acknowledgement and a documented reason.
+7. **Understand the result.** A rupee waterfall reconciles invoice → surveyor assessment → itemised deductions → calculated payout → actual payout. Flags identify inconsistencies or evidence that is worth requesting; the product also prepares neutral questions for the insurer.
+8. **Choose what to retain or send.** The user can explicitly save a source-document-free audit snapshot, copy an explanation request, or prepare an escalation pack.
+9. **Apply an admin guardrail.** Before an administrator marks an approved claim as settled, the API requires a fresh settlement review. Review / warning findings require explicit acknowledgement and a documented reason.
 
 The review is **evidence-first, not verdict-first**. A flag means “verify this against the policy wording and supporting documents”; it does not mean the insurer is necessarily wrong.
 
@@ -74,6 +74,14 @@ The extraction response uses a strict JSON Schema draft. For text sources, Claim
 The project includes three fictional text-document packets for upload-to-audit demonstrations. They combine sample garage, survey, policy and settlement information; all figures and documents are fictional.
 
 **Scanned PDFs are not OCR-processed by this MVP.** Upload a clear page image instead. Multiple page images can be supplied as a single multi-page PDF only when that PDF contains selectable text; otherwise use a supported image of the relevant page.
+
+### Policy Clause Finder
+
+The Policy Clause Finder is separate from AI settlement extraction. Upload a selectable-text policy PDF or paste wording and it searches the current deduction categories and descriptions using local keyword matching. It returns up to three candidate excerpts per deduction, detected headings, matched terms and page numbers where available. It requires **no OpenAI API key**, makes no external model call and does not save the supplied policy source.
+
+This is transparent passage retrieval, not semantic policy interpretation. A candidate passage is not proof that a deduction is valid or invalid, and no candidate found does not prove that the policy lacks an applicable provision. The user must read the full clause with the schedule, definitions, add-ons, endorsements, exclusions and claim facts. Retrieved passages are not automatically inserted into the settlement audit's policy-clause field.
+
+Limits: selectable-text PDFs only, up to 4 MB and 10 pages; pasted / extracted text up to 30,000 characters. Scanned PDFs and image-only documents are not OCR-processed by this MVP.
 
 ### Saved audit snapshots
 
@@ -400,7 +408,7 @@ All authenticated endpoints require an Authorization: Bearer access-token header
 | GET | /claims/{id} | Owner / Admin | Get claim details |
 | GET | /claims/{id}/history | Owner / Admin | Get the activity trail |
 | POST | /claims/{id}/settlement-audit | Owner / Admin | Reconcile settlement figures and surface evidence questions |
-| POST | /claims/{id}/settlement-extraction | Owner / Admin | Extract a candidate draft from PDF / image / pasted text; AI key required |
+| POST | /claims/{id}/settlement-extraction | Owner / Admin | Extract a candidate draft from PDF / image / pasted text; AI key required |\n| POST | /claims/{id}/policy-clause-review | Owner / Admin | Find candidate passages in policy PDF / pasted wording; no AI key required |
 | POST / GET / DELETE | /claims/{id}/settlement-audits | Owner / Admin | Explicitly save, list or delete audit snapshots |
 | PATCH | /claims/{id}/status | Admin | Apply an allowed status transition; settlement has an additional review gate |
 
@@ -440,7 +448,7 @@ This is a portfolio / buildathon MVP, not a live insurance platform. Deliberate 
 ├── backend/
 │   ├── app/
 │   │   ├── document_extraction.py   # Consent-based AI extraction proposal
-│   │   ├── models.py                # Users, policies, claims and audit records
+│   │   ├── models.py                # Users, policies, claims and audit records\n│   │   ├── policy_clause_review.py  # Local policy-passage retrieval
 │   │   ├── routes.py                # Auth, claim and settlement API
 │   │   ├── seed.py                  # Fictional demo users and claims
 │   │   └── settlement_audit.py      # Deterministic settlement calculations
@@ -451,7 +459,7 @@ This is a portfolio / buildathon MVP, not a live insurance platform. Deliberate 
 │   └── src/
 │       ├── App.tsx
 │       ├── SettlementAuditLauncher.tsx
-│       ├── SettlementDocumentExtractor.tsx
+│       ├── SettlementDocumentExtractor.tsx\n│       ├── PolicyClauseFinder.tsx
 │       └── EscalationPack.tsx
 ├── docs/
 │   ├── api.md
