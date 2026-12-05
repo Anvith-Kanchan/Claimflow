@@ -15,6 +15,7 @@ from .settlement_audit import ALLOWED_DEDUCTIONS
 
 MAX_SOURCE_CHARS = 30000
 AMOUNT_PATTERN = re.compile(r"^\d{1,12}(?:\.\d{1,2})?$")
+AMOUNT_TOKEN_PATTERN = re.compile(r"(?<!\d)(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?(?!\d)")
 WHITESPACE = re.compile(r"\s+")
 
 EXTRACTION_INSTRUCTIONS = """You extract amounts from Indian motor insurance documents.
@@ -51,9 +52,36 @@ EXTRACTION_SCHEMA = {
         "fields": {
             "type": "object",
             "properties": {
-                "garage_invoice": {"$ref": "#/$defs/evidence_field"},
+                "garage_invoice": {
+                    "type": "object",
+                    "properties": {
+                        "value": {"type": ["string", "null"]},
+                        "page": {"type": ["integer", "null"]},
+                        "evidence": {"type": "string"},
+                    },
+                    "required": ["value", "page", "evidence"],
+                    "additionalProperties": False,
+                },
                 "assessed_amount": {
+                    "type": "object",
+                    "properties": {
+                        "value": {"type": ["string", "null"]},
+                        "page": {"type": ["integer", "null"]},
+                        "evidence": {"type": "string"},
+                    },
+                    "required": ["value", "page", "evidence"],
+                    "additionalProperties": False,
+                },
                 "actual_payout": {
+                    "type": "object",
+                    "properties": {
+                        "value": {"type": ["string", "null"]},
+                        "page": {"type": ["integer", "null"]},
+                        "evidence": {"type": "string"},
+                    },
+                    "required": ["value", "page", "evidence"],
+                    "additionalProperties": False,
+                },
             },
             "required": ["garage_invoice", "assessed_amount", "actual_payout"],
             "additionalProperties": False,
@@ -79,7 +107,6 @@ EXTRACTION_SCHEMA = {
     "required": ["document_type", "fields", "deductions", "warnings"],
     "additionalProperties": False,
 }
-
 
 class DocumentExtractionError(ValueError):
     """Raised when a source document cannot safely be prepared for extraction."""
