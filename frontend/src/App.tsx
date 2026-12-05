@@ -272,6 +272,7 @@ function ClaimDetail({ claim, user, history, onClose, onStatusUpdated }: {
         <div className="section-title">Settlement transparency</div>
         <p className="incident-description">Compare the final garage bill, assessment, deductions and insurer payout for this claim.</p>
         <SettlementAuditLauncher
+          key={claim.id}
           initialClaim={claim}
           embedded
           onReviewComplete={isAdmin && claim.status === 'approved' ? (input, result) => {
