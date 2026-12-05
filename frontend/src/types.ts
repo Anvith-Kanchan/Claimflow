@@ -144,3 +144,13 @@ export interface SettlementExtractionDraft {
   requires_human_confirmation: true;
   source_is_not_saved: true;
 }
+
+ 
+export interface SavedSettlementAudit {
+  id: number;
+  claim_id: number;
+  actor: string;
+  input: SettlementAuditInput;
+  result: SettlementAuditResult;
+  created_at: string;
+}
