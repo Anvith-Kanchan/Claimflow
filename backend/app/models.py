@@ -94,6 +94,10 @@ class Claim(db.Model):
     history = db.relationship(
         "ClaimHistory", back_populates="claim", cascade="all, delete-orphan", order_by="ClaimHistory.created_at"
     )
+    settlement_audits = db.relationship(
+        "SettlementAuditRecord", back_populates="claim", cascade="all, delete-orphan",
+        order_by="SettlementAuditRecord.created_at.desc()",
+    )
 
     def to_dict(self, include_customer: bool = False) -> dict:
         result = {
@@ -148,3 +152,33 @@ class IdempotencyRecord(db.Model):
     request_hash = db.Column(db.String(64), nullable=False)
     claim_id = db.Column(db.Integer, db.ForeignKey("claims.id", ondelete="CASCADE"), nullable=False)
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+
+class SettlementAuditRecord(db.Model):
+    """Explicitly saved arithmetic snapshot; uploaded source documents are never stored."""
+
+    __tablename__ = "settlement_audit_records"
+    __table_args__ = (
+        db.Index("ix_settlement_audits_claim_created", "claim_id", "created_at"),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    claim_id = db.Column(db.Integer, db.ForeignKey("claims.id", ondelete="CASCADE"), nullable=False)
+    actor_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
+    input_snapshot = db.Column(db.JSON, nullable=False)
+    result_snapshot = db.Column(db.JSON, nullable=False)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now)
+
+    claim = db.relationship("Claim", back_populates="settlement_audits")
+    actor = db.relationship("User")
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "claim_id": self.claim_id,
+            "actor": self.actor.name if self.actor else "Unknown",
+            "input": self.input_snapshot,
+            "result": self.result_snapshot,
+            "created_at": self.created_at.isoformat(),
+        }
