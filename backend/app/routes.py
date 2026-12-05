@@ -18,7 +18,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from .extensions import db
 from .models import Claim, ClaimHistory, IdempotencyRecord, Policy, SettlementAuditRecord, User
 from .settlement_audit import SettlementAuditError, build_settlement_audit
-from .document_extraction import DocumentExtractionError, extract_with_openai, read_pdf_pages
+from .document_extraction import DocumentExtractionError, extract_with_openai, read_image_mime, read_pdf_pages
 
 api = Blueprint("api", __name__)
 
@@ -458,20 +458,28 @@ def extract_claim_settlement(claim_id: int):
 
     source_name = "Pasted settlement text"
     source_pages = []
+    source_image = None
     uploaded = request.files.get("file")
     if uploaded is not None:
         source_name = uploaded.filename or "settlement.pdf"
-        pdf_bytes = uploaded.read()
-        if len(pdf_bytes) > 4 * 1024 * 1024:
-            return error_response("validation_error", "PDF uploads are limited to 4 MB.", 413)
-        try:
-            source_pages = read_pdf_pages(pdf_bytes, source_name)
-        except DocumentExtractionError as exc:
-            return error_response("document_read_error", str(exc), 422)
+        document_bytes = uploaded.read()
+        if len(document_bytes) > 4 * 1024 * 1024:
+            return error_response("validation_error", "PDF and image uploads are limited to 4 MB.", 413)
+        if source_name.lower().endswith(".pdf"):
+            try:
+                source_pages = read_pdf_pages(document_bytes, source_name)
+            except DocumentExtractionError as exc:
+                return error_response("document_read_error", str(exc), 422)
+        else:
+            try:
+                image_mime = read_image_mime(document_bytes, source_name)
+                source_image = (document_bytes, image_mime)
+            except DocumentExtractionError as exc:
+                return error_response("document_read_error", str(exc), 422)
     else:
         payload = request.get_json(silent=True)
         if not isinstance(payload, dict):
-            return error_response("validation_error", "Upload a PDF or provide a JSON object containing source_text.", 400)
+            return error_response("validation_error", "Upload a PDF / image or provide a JSON object containing source_text.", 400)
         source_text = payload.get("source_text")
         if not isinstance(source_text, str) or not source_text.strip():
             return error_response("validation_error", "source_text must be a non-empty string.", 400)
