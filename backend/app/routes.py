@@ -18,6 +18,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from .extensions import db
 from .models import Claim, ClaimHistory, IdempotencyRecord, Policy, SettlementAuditRecord, User
 from .settlement_audit import SettlementAuditError, build_settlement_audit
+from .policy_clause_review import PolicyClauseReviewError, build_policy_clause_review, MAX_POLICY_CHARS
 from .document_extraction import DocumentExtractionError, extract_with_openai, read_image_mime, read_pdf_pages
 
 api = Blueprint("api", __name__)
@@ -506,6 +507,53 @@ def extract_claim_settlement(claim_id: int):
             502,
         )
     return jsonify({"item": draft, "claim_number": claim.claim_number})
+
+
+@api.post("/claims/<int:claim_id>/policy-clause-review")
+@jwt_required()
+def review_policy_clauses(claim_id: int):
+    """Find candidate policy passages locally; never decide coverage or save source text."""
+    user = current_user()
+    if user is None:
+        return error_response("unauthorized", "The user account no longer exists.", 401)
+    claim = claim_access_or_404(claim_id, user)
+    if claim is None:
+        return error_response("not_found", "Claim not found.", 404)
+
+    uploaded = request.files.get("file")
+    if uploaded is not None:
+        source_name = uploaded.filename or "policy-wording.pdf"
+        if not source_name.lower().endswith(".pdf"):
+            return error_response("validation_error", "Upload a selectable-text PDF or paste policy wording.", 400)
+        document_bytes = uploaded.read()
+        if len(document_bytes) > 4 * 1024 * 1024:
+            return error_response("validation_error", "Policy PDF uploads are limited to 4 MB.", 413)
+        try:
+            source_pages = read_pdf_pages(document_bytes, source_name)
+        except DocumentExtractionError as exc:
+            return error_response("document_read_error", str(exc), 422)
+        try:
+            deductions = json.loads(request.form.get("deductions", ""))
+        except (TypeError, ValueError):
+            return error_response("validation_error", "A valid deductions JSON array is required.", 400)
+    else:
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            return error_response("validation_error", "Provide a JSON object containing source_text and deductions.", 400)
+        source_text = payload.get("source_text")
+        if not isinstance(source_text, str) or not source_text.strip():
+            return error_response("validation_error", "source_text must be a non-empty string.", 400)
+        if len(source_text) > MAX_POLICY_CHARS:
+            return error_response("validation_error", "Policy text is limited to 30,000 characters.", 400)
+        source_name = str(payload.get("source_name") or "Pasted policy wording")[:180]
+        source_pages = [{"page": None, "text": source_text.strip()}]
+        deductions = payload.get("deductions")
+
+    try:
+        result = build_policy_clause_review(source_pages, deductions, source_name)
+    except PolicyClauseReviewError as exc:
+        return error_response("validation_error", str(exc), 400)
+    return jsonify({"item": result, "claim_number": claim.claim_number})
 
 
 @api.patch("/claims/<int:claim_id>/status")
