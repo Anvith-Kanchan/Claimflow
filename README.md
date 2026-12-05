@@ -59,9 +59,15 @@ See [`docs/architecture.md`](docs/architecture.md) for the entity model, request
 
 ### 1. Start the backend
 
-From the repository root:
+From the repository root, optionally create the backend environment file before entering the backend folder:
 
 ```bash
+# macOS / Linux
+cp backend/.env.example backend/.env
+
+# Windows PowerShell
+Copy-Item backend/.env.example backend/.env
+
 cd backend
 python -m venv .venv
 ```
@@ -76,7 +82,7 @@ source .venv/bin/activate
 .venv\Scripts\Activate.ps1
 ```
 
-Edit `backend/.env` and set different strong values for both secrets, or skip the file for the local demo defaults. Do not use those defaults in a public deployment.
+When using the optional environment file, edit it and set different strong values for both secrets. The local demo defaults are not suitable for a public deployment.
 
 Install dependencies and initialise demo data:
 
