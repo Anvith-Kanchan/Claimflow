@@ -250,6 +250,13 @@ export default function SettlementAuditLauncher({ initialClaim, embedded = false
     setZeroDep(nextZeroDep);
     setConsumablesCover(false);
     setEngineProtect(false);
+    setPartScheduleConfirmed(false);
+    setPartAmount('');
+    setPartDepreciation('');
+    setCtlThresholdConfirmed(false);
+    setIdv('');
+    setRepairRetrievalCost('');
+    setReturnToInvoiceAddon(false);
     setCopied(false);
 
     await executeAudit({
