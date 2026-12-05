@@ -76,7 +76,7 @@ source .venv/bin/activate
 .venv\Scripts\Activate.ps1
 ```
 
-Before entering `backend`, optionally copy `backend/.env.example` to `backend/.env` and replace both secrets. The local defaults are for a walkthrough only.
+Edit `backend/.env` and set different strong values for both secrets, or skip the file for the local demo defaults. Do not use those defaults in a public deployment.
 
 Install dependencies and initialise demo data:
 
@@ -156,7 +156,7 @@ Build the frontend:
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm run build
 ```
 
