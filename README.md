@@ -455,7 +455,7 @@ This is a portfolio / buildathon MVP, not a live insurance platform. Deliberate 
 │   ├── app/
 │   │   ├── document_extraction.py   # Consent-based AI extraction proposal
 │   │   ├── models.py                # Users, policies, claims and audit records
-│   │   ├── policy_clause_review.py  # Local policy-passage retrieval
+│   │   ├── policy_clause_review.py  # Hybrid lexical retrieval and context links
 │   │   ├── routes.py                # Auth, claim and settlement API
 │   │   ├── seed.py                  # Fictional demo users and claims
 │   │   └── settlement_audit.py      # Deterministic settlement calculations
@@ -473,7 +473,10 @@ This is a portfolio / buildathon MVP, not a live insurance platform. Deliberate 
 │   ├── api.md
 │   ├── architecture.md
 │   ├── industry-problem.md
-│   └── demo-and-validation.md
+│   ├── demo-and-validation.md
+│   ├── deployment.md
+│   └── user-validation-worksheet.md
+├── Caddyfile
 ├── docker-compose.yml
 └── README.md
 
