@@ -185,7 +185,8 @@ The API owns the transition rules. A customer cannot approve their own claim. A 
 | `POST` | `/api/claims` | Customer | Submit a claim |
 | `GET` | `/api/claims` | Authenticated | List visible claims; supports filters and pagination |
 | `GET` | `/api/claims/{id}` | Owner/Admin | Get claim details |
-| `GET` | `/api/claims/{id}/history` | Owner/Admin | Get the activity trail |\n| `POST` | `/api/claims/{id}/settlement-audit` | Owner/Admin | Reconcile settlement figures and surface evidence questions |
+| `GET` | `/api/claims/{id}/history` | Owner/Admin | Get the activity trail |
+| `POST` | `/api/claims/{id}/settlement-audit` | Owner/Admin | Reconcile settlement figures and surface evidence questions |
 | `PATCH` | `/api/claims/{id}/status` | Admin | Apply an allowed status transition |
 
 Full request and response details are in [`docs/api.md`](docs/api.md).
