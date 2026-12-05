@@ -92,6 +92,14 @@ export default function SettlementAuditLauncher({ initialClaim, embedded = false
   const [zeroDep, setZeroDep] = useState(false);
   const [consumablesCover, setConsumablesCover] = useState(false);
   const [engineProtect, setEngineProtect] = useState(false);
+  const [partScheduleConfirmed, setPartScheduleConfirmed] = useState(false);
+  const [partCategory, setPartCategory] = useState('rubber_plastic_tyres_batteries_airbags');
+  const [partAmount, setPartAmount] = useState('');
+  const [partDepreciation, setPartDepreciation] = useState('');
+  const [ctlThresholdConfirmed, setCtlThresholdConfirmed] = useState(false);
+  const [idv, setIdv] = useState('');
+  const [repairRetrievalCost, setRepairRetrievalCost] = useState('');
+  const [returnToInvoiceAddon, setReturnToInvoiceAddon] = useState(false);
   const [result, setResult] = useState<SettlementAuditResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -130,6 +138,20 @@ export default function SettlementAuditLauncher({ initialClaim, embedded = false
       ...(consumablesCover ? ['consumables_cover'] : []),
       ...(engineProtect ? ['engine_protect'] : []),
     ],
+    motor_rule_checks: {
+      policy_uses_common_part_depreciation_schedule: partScheduleConfirmed,
+      part_replacements: partAmount || partDepreciation ? [{
+        category: partCategory,
+        part_amount: partAmount,
+        depreciation_applied: partDepreciation || '0',
+      }] : [],
+      ctl: ctlThresholdConfirmed ? {
+        policy_uses_75_percent_test: true,
+        idv,
+        repair_retrieval_cost_before_tax: repairRetrievalCost,
+      } : { policy_uses_75_percent_test: false },
+      return_to_invoice_addon: returnToInvoiceAddon,
+    },
   });
 
   const executeAudit = async (payload: SettlementAuditInput) => {
@@ -173,6 +195,12 @@ export default function SettlementAuditLauncher({ initialClaim, embedded = false
       actual_payout: nextPayout,
       deductions: nextDeductions.map(({ type, amount, reason, policy_clause }) => ({ type, amount, reason, policy_clause })),
       policy_add_ons: nextZeroDep ? ['zero_depreciation'] : [],
+      motor_rule_checks: {
+        policy_uses_common_part_depreciation_schedule: false,
+        part_replacements: [],
+        ctl: { policy_uses_75_percent_test: false },
+        return_to_invoice_addon: false,
+      },
     });
   };
 
@@ -266,7 +294,40 @@ export default function SettlementAuditLauncher({ initialClaim, embedded = false
           <label><input type="checkbox" checked={zeroDep} onChange={event => { setZeroDep(event.target.checked); setResult(null); }} /><span><strong>Zero Depreciation</strong><small>Nil depreciation / bumper-to-bumper add-on</small></span></label>
           <label><input type="checkbox" checked={consumablesCover} onChange={event => { setConsumablesCover(event.target.checked); setResult(null); }} /><span><strong>Consumables Cover</strong><small>Cover for eligible consumables, subject to policy terms</small></span></label>
           <label><input type="checkbox" checked={engineProtect} onChange={event => { setEngineProtect(event.target.checked); setResult(null); }} /><span><strong>Engine Protect</strong><small>Specified engine / gearbox damage, subject to the endorsement's conditions</small></span></label>
+          <label><input type="checkbox" checked={returnToInvoiceAddon} onChange={event => { setReturnToInvoiceAddon(event.target.checked); setResult(null); }} /><span><strong>Return to Invoice (RTI)</strong><small>Potentially relevant only where the claim qualifies as TL / CTL under your wording</small></span></label>
         </div>
+
+        <details className="motor-rule-details">
+          <summary>Optional policy-specific motor rule checks</summary>
+          <div className="motor-rule-panel">
+            <div className="motor-rule-block">
+              <strong>Part depreciation reference schedule</strong>
+              <p>Use only when your policy wording confirms these common rates for partial-loss replacement parts. These are not universal policy rules.</p>
+              <label className="extraction-consent"><input type="checkbox" checked={partScheduleConfirmed} onChange={event => { setPartScheduleConfirmed(event.target.checked); setResult(null); }} /><span>I confirmed my policy uses the referenced part-depreciation schedule.</span></label>
+              <div className="audit-deduction-fields">
+                <label className="audit-label">Part category
+                  <select value={partCategory} onChange={event => { setPartCategory(event.target.value); setResult(null); }}>
+                    <option value="rubber_plastic_tyres_batteries_airbags">Rubber / plastic, tyres, batteries or airbags · 50%</option>
+                    <option value="fibreglass">Fibre-glass component · 30%</option>
+                    <option value="glass">Glass part · 0%</option>
+                  </select>
+                </label>
+                <label className="audit-label">Part value for depreciation (₹)<input type="number" min="0.01" step="0.01" value={partAmount} onChange={event => { setPartAmount(event.target.value); setResult(null); }} placeholder="e.g. 10000" /></label>
+                <label className="audit-label">Depreciation charged (₹)<input type="number" min="0" step="0.01" value={partDepreciation} onChange={event => { setPartDepreciation(event.target.value); setResult(null); }} placeholder="e.g. 5000" /></label>
+              </div>
+              {zeroDep && <p className="motor-rule-caution">Zero Depreciation is selected. The base schedule comparison will be suppressed because the add-on's exclusions and limits vary by wording.</p>}
+            </div>
+            <div className="motor-rule-block">
+              <strong>Potential Total Loss / Constructive Total Loss check</strong>
+              <p>Some current Indian motor policy wordings use repair / retrieval cost above 75% of IDV (often before taxes) as a CTL test. IRDAI's 2024 Master Circular requires each insurer to publish its own criteria. Confirm the exact wording before enabling this check.</p>
+              <label className="extraction-consent"><input type="checkbox" checked={ctlThresholdConfirmed} onChange={event => { setCtlThresholdConfirmed(event.target.checked); setResult(null); }} /><span>I confirmed that this product's published TL / CTL criterion uses the 75% of IDV test.</span></label>
+              <div className="audit-deduction-fields">
+                <label className="audit-label">Insured Declared Value / IDV (₹)<input type="number" min="0.01" step="0.01" value={idv} onChange={event => { setIdv(event.target.value); setResult(null); }} placeholder="Use policy schedule IDV" /></label>
+                <label className="audit-label">Repair + retrieval estimate before taxes (₹)<input type="number" min="0" step="0.01" value={repairRetrievalCost} onChange={event => { setRepairRetrievalCost(event.target.value); setResult(null); }} placeholder="Use surveyor estimate" /></label>
+              </div>
+            </div>
+          </div>
+        </details>
         {error && <div className="audit-error"><AlertCircle size={16} />{error}</div>}
         <div className="audit-form-footer"><span>Calculations run on the server. No claim status is changed.</span><button className="button button-primary" disabled={busy || !claims.length}>{busy ? 'Reviewing…' : 'Run settlement review'} <ArrowRight size={16} /></button></div>
       </form>
