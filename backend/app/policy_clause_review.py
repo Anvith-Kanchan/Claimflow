@@ -73,7 +73,7 @@ def _is_heading(line: str) -> bool:
     if len(line) > 150:
         return False
     return bool(
-        HEADING_RE.match(line)
+        (HEADING_RE.match(line) and len(line.split()) <= 6)
         or (len(line) >= 4 and line.upper() == line and any(ch.isalpha() for ch in line))
         or (line.endswith(":") and len(line) <= 100)
     )
@@ -149,7 +149,7 @@ def _candidate_matches(
     reason_terms: set[str],
     clause_terms: set[str],
 ) -> dict[str, Any] | None:
-    text = excerpt["excerpt"].lower()
+    text = (excerpt["heading"] + " " + excerpt["excerpt"]).lower()
     text_tokens = _tokens(text)
     category_hits = [term for term in category_terms if term in text]
     reason_hits = sorted(reason_terms.intersection(text_tokens))
