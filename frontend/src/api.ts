@@ -108,7 +108,7 @@ export const api = {
     source_name?: string;
     deductions: Array<{ type: string; reason: string; policy_clause: string }>;
   } | FormData) {
-    return request<{ item: PolicyClauseReview; claim_number: string }>(\`/claims/\${claimId}/policy-clause-review\`, {
+    return request<{ item: PolicyClauseReview; claim_number: string }>('/claims/' + claimId + '/policy-clause-review', {
       method: 'POST',
       body: payload instanceof FormData ? payload : JSON.stringify(payload),
     });
