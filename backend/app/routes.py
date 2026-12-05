@@ -18,6 +18,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from .extensions import db
 from .models import Claim, ClaimHistory, IdempotencyRecord, Policy, User
 from .settlement_audit import SettlementAuditError, build_settlement_audit
+from .document_extraction import DocumentExtractionError, extract_with_openai, read_pdf_pages
 
 api = Blueprint("api", __name__)
 
@@ -307,6 +308,68 @@ def audit_claim_settlement(claim_id: int):
     except SettlementAuditError as exc:
         return error_response("validation_error", str(exc), 400)
     return jsonify({"item": result, "claim_number": claim.claim_number})
+
+
+@api.post("/claims/<int:claim_id>/settlement-extraction")
+@jwt_required()
+def extract_claim_settlement(claim_id: int):
+    """Extract candidate settlement fields; values must be reviewed before audit."""
+    user = current_user()
+    if user is None:
+        return error_response("unauthorized", "The user account no longer exists.", 401)
+    claim = claim_access_or_404(claim_id, user)
+    if claim is None:
+        return error_response("not_found", "Claim not found.", 404)
+
+    api_key = current_app.config.get("OPENAI_API_KEY")
+    if not api_key:
+        return error_response(
+            "extraction_not_configured",
+            "Document extraction needs OPENAI_API_KEY configured on the backend. Manual entry and demo scenarios remain available.",
+            503,
+        )
+
+    source_name = "Pasted settlement text"
+    source_pages = []
+    uploaded = request.files.get("file")
+    if uploaded is not None:
+        source_name = uploaded.filename or "settlement.pdf"
+        pdf_bytes = uploaded.read()
+        if len(pdf_bytes) > 4 * 1024 * 1024:
+            return error_response("validation_error", "PDF uploads are limited to 4 MB.", 413)
+        try:
+            source_pages = read_pdf_pages(pdf_bytes, source_name)
+        except DocumentExtractionError as exc:
+            return error_response("document_read_error", str(exc), 422)
+    else:
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            return error_response("validation_error", "Upload a PDF or provide a JSON object containing source_text.", 400)
+        source_text = payload.get("source_text")
+        if not isinstance(source_text, str) or not source_text.strip():
+            return error_response("validation_error", "source_text must be a non-empty string.", 400)
+        if len(source_text) > 30000:
+            return error_response("validation_error", "Pasted source text is limited to 30,000 characters.", 400)
+        source_name = str(payload.get("source_name") or source_name)[:180]
+        source_pages = [{"page": None, "text": source_text.strip()}]
+
+    try:
+        draft = extract_with_openai(
+            source_pages,
+            source_name,
+            api_key=api_key,
+            model=current_app.config.get("OPENAI_MODEL", "gpt-5.5"),
+        )
+    except DocumentExtractionError as exc:
+        return error_response("extraction_error", str(exc), 422)
+    except Exception:
+        current_app.logger.exception("Settlement document extraction failed")
+        return error_response(
+            "extraction_provider_error",
+            "The extraction provider could not process this document. Check the backend configuration and try again.",
+            502,
+        )
+    return jsonify({"item": draft, "claim_number": claim.claim_number})
 
 
 @api.patch("/claims/<int:claim_id>/status")
