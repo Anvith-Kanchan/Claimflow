@@ -28,7 +28,8 @@ flowchart TD
 - **Policy**: belongs to a customer and defines the maximum covered amount.
 - **Claim**: belongs to one customer and one policy; stores amount, incident date, description and current status.
 - **ClaimHistory**: records every status transition, actor, note and timestamp.
-- **IdempotencyRecord**: scopes a client-supplied idempotency key to a user and request hash, preventing accidental duplicate submissions.\n- **SettlementAuditRecord**: stores only explicitly saved normalized figures, policy checks and deterministic review results; source documents and pasted source text are not stored.
+- **IdempotencyRecord**: scopes a client-supplied idempotency key to a user and request hash, preventing accidental duplicate submissions.
+- **SettlementAuditRecord**: stores only explicitly saved normalized figures, policy checks and deterministic review results; source documents and pasted source text are not stored.
 
 ## Claim lifecycle
 
@@ -49,9 +50,12 @@ Transitions are enforced on the server. Customers can create and read their own 
 
 - Validate policy ownership and active status before claim creation.
 - Reject non-positive amounts, future incident dates and claims above policy coverage.
-- Require a rejection reason and persist it in the audit history.\n- Require a server-recomputed settlement review before the admin can mark an approved claim as settled; flagged findings require a documented override.
+- Require a rejection reason and persist it in the audit history.
+- Require a server-recomputed settlement review before the admin can mark an approved claim as settled; flagged findings require a documented override.
 - Use a unique `(user_id, key)` constraint for idempotency; reject reuse of a key with a different payload.
-- Apply role checks against the current database user and object-level ownership checks in the API, not only in the UI.\n- Use conditional status updates so concurrent reviewers cannot both transition from the same previous state.\n- Run demo seeding as a one-shot Compose service, not in every API replica.
+- Apply role checks against the current database user and object-level ownership checks in the API, not only in the UI.
+- Use conditional status updates so concurrent reviewers cannot both transition from the same previous state.
+- Run demo seeding as a one-shot Compose service, not in every API replica.
 - Keep secrets in environment variables; the committed defaults are for local demo use only.
 - The demo stores its JWT in browser local storage for simplicity; production should use secure HttpOnly/SameSite cookies or a backend-for-frontend pattern.
 - Use SQL indexes for customer chronology, status queues and claim-number lookups.
