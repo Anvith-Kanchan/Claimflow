@@ -13,9 +13,11 @@ services:
       timeout: 5s
       retries: 10
 
-  api:
+  seed:
     build: ./backend
+    command: ["python", "-m", "app.seed"]
     environment:
+      APP_ENV: ${APP_ENV:-development}
       DATABASE_URL: postgresql+psycopg://claimflow:${POSTGRES_PASSWORD:-local-demo-password}@db:5432/claimflow
       SECRET_KEY: ${SECRET_KEY:-local-development-secret-change-me}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-local-jwt-secret-change-me}
@@ -23,6 +25,19 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    restart: "no"
+
+  api:
+    build: ./backend
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      DATABASE_URL: postgresql+psycopg://claimflow:${POSTGRES_PASSWORD:-local-demo-password}@db:5432/claimflow
+      SECRET_KEY: ${SECRET_KEY:-local-development-secret-change-me}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-local-jwt-secret-change-me}
+      CORS_ORIGINS: http://localhost:8080
+    depends_on:
+      seed:
+        condition: service_completed_successfully
 
   web:
     build: ./frontend

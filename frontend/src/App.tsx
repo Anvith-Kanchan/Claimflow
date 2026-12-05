@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import {
   Activity, ArrowRight, ArrowUpRight, Bell, Check, CheckCircle2,
@@ -6,7 +6,8 @@ import {
   LayoutDashboard, LogOut, Menu, Plus, Search, ShieldCheck, Sparkles, X,
 } from 'lucide-react';
 import { ApiError, api, getToken, saveToken } from './api';
-import type { Claim, ClaimHistoryEvent, ClaimStatus, Policy, User } from './types';
+import type { Claim, ClaimHistoryEvent, ClaimStatus, PaginatedClaims, Policy, User } from './types';
+import SettlementAuditLauncher from './SettlementAuditLauncher';
 
 const currency = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
 const dateFormatter = new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
@@ -19,7 +20,34 @@ const statusLabels: Record<ClaimStatus, string> = {
 };
 
 function formatDate(value: string) {
-  return dateFormatter.format(new Date(value));
+  const dateOnlyParts = value.split('-').map(Number);
+  const isDateOnly = value.length === 10 && dateOnlyParts.length === 3
+    && Number.isInteger(dateOnlyParts[0]) && Number.isInteger(dateOnlyParts[1]) && Number.isInteger(dateOnlyParts[2])
+    && value[4] === '-' && value[7] === '-';
+  const parsed = isDateOnly
+    ? new Date(dateOnlyParts[0], dateOnlyParts[1] - 1, dateOnlyParts[2])
+    : new Date(value);
+  return dateFormatter.format(parsed);
+}
+
+function localDateInputValue(value = new Date()) {
+  const year = value.getFullYear();
+  const month = String(value.getMonth() + 1).padStart(2, '0');
+  const day = String(value.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function createIdempotencyKey() {
+  const cryptoApi = globalThis.crypto;
+  if (cryptoApi?.randomUUID) return cryptoApi.randomUUID();
+
+  const bytes = new Uint8Array(16);
+  if (cryptoApi?.getRandomValues) cryptoApi.getRandomValues(bytes);
+  else bytes.forEach((_value, index) => { bytes[index] = Math.floor(Math.random() * 256); });
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
 function StatusBadge({ status }: { status: ClaimStatus }) {
@@ -145,19 +173,24 @@ function CreateClaimModal({ policies, onClose, onCreated }: {
   const [description, setDescription] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const idempotency = useRef<{ signature: string; key: string } | null>(null);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setBusy(true);
     setError('');
     try {
-      const idempotencyKey = crypto.randomUUID();
-      const response = await api.createClaim({
+      const payload = {
         policy_number: policyNumber,
         incident_date: incidentDate,
         claim_amount: Number(amount),
         description: description.trim(),
-      }, idempotencyKey);
+      };
+      const signature = JSON.stringify(payload);
+      if (!idempotency.current || idempotency.current.signature !== signature) {
+        idempotency.current = { signature, key: createIdempotencyKey() };
+      }
+      const response = await api.createClaim(payload, idempotency.current.key);
       onCreated(response.item);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to submit claim.');
@@ -172,7 +205,7 @@ function CreateClaimModal({ policies, onClose, onCreated }: {
       <p className="modal-intro">Share a few details about the incident. You can track the claim as it moves through review.</p>
       <form onSubmit={submit} className="claim-form">
         <label>Policy<select value={policyNumber} onChange={e => setPolicyNumber(e.target.value)} required>{policies.map(policy => <option key={policy.id} value={policy.policy_number}>{policy.policy_number} · {policy.policy_type}</option>)}</select></label>
-        <div className="form-grid"><label>Incident date<input type="date" value={incidentDate} max={new Date().toISOString().slice(0, 10)} onChange={e => setIncidentDate(e.target.value)} required /></label><label>Claim amount (₹)<input type="number" min="1" step="0.01" value={amount} onChange={e => setAmount(e.target.value)} placeholder="e.g. 25000" required /></label></div>
+        <div className="form-grid"><label>Incident date<input type="date" value={incidentDate} max={localDateInputValue()} onChange={e => setIncidentDate(e.target.value)} required /></label><label>Claim amount (₹)<input type="number" min="1" step="0.01" value={amount} onChange={e => setAmount(e.target.value)} placeholder="e.g. 25000" required /></label></div>
         <label>What happened?<textarea value={description} onChange={e => setDescription(e.target.value)} minLength={20} maxLength={2000} rows={4} placeholder="Describe the incident and the damage (20–2,000 characters)…" required /></label>
         <div className="form-foot"><span>{description.length}/2,000 characters</span><span>Amounts are checked against policy coverage.</span></div>
         {error && <div className="form-error"><X size={15} />{error}</div>}
@@ -212,6 +245,7 @@ function ClaimDetail({ claim, user, history, onClose, onStatusUpdated }: {
       <div className="detail-heading"><div><div className="detail-id">{claim.claim_number}</div><h2 id="detail-title">{currency.format(claim.claim_amount)}</h2><div className="detail-subtitle">Policy {claim.policy_number} · {claim.policy_type}</div></div><StatusBadge status={claim.status} /></div>
       {claim.customer && <div className="detail-customer"><span className="detail-customer-avatar">{claim.customer.name.split(' ').map(part => part[0]).slice(0, 2).join('')}</span><div><strong>{claim.customer.name}</strong><small>{claim.customer.email}</small></div></div>}
       <div className="detail-section"><div className="section-title">Incident information</div><div className="detail-grid"><div><span>Incident date</span><strong>{formatDate(claim.incident_date)}</strong></div><div><span>Submitted</span><strong>{formatDate(claim.created_at)}</strong></div></div><p className="incident-description">{claim.description}</p></div>
+      <div className="detail-section settlement-lens-section"><div className="section-title">Settlement transparency</div><p className="incident-description">Compare the final garage bill, assessment, deductions and insurer payout for this claim.</p><SettlementAuditLauncher initialClaim={claim} embedded /></div>
       <div className="detail-section"><div className="section-title">Activity history <span>{history.length} events</span></div>
         <div className="timeline">{history.map((event, index) => <div className="timeline-item" key={event.id}><div className={`timeline-marker ${index === history.length - 1 ? 'timeline-current' : ''}`}><Check size={12} /></div><div className="timeline-content"><div className="timeline-title">{statusLabels[event.to_status]}</div><div className="timeline-meta">{event.actor} · {formatDate(event.created_at)}</div>{event.note && <p>{event.note}</p>}</div></div>)}</div>
       </div>
@@ -238,6 +272,8 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
   const [showCreate, setShowCreate] = useState(false);
   const [selectedClaim, setSelectedClaim] = useState<Claim | null>(null);
   const [history, setHistory] = useState<ClaimHistoryEvent[]>([]);
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState<PaginatedClaims['pagination']>({ page: 1, per_page: 50, total: 0, pages: 0 });
   const [mobileMenu, setMobileMenu] = useState(false);
   const isAdmin = user.role === 'admin';
 
@@ -246,10 +282,11 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
     setLoadError('');
     try {
       const [claimResponse, policyResponse] = await Promise.all([
-        api.claims({ status: statusFilter, q: search }),
+        api.claims({ status: statusFilter, q: search, page, per_page: 50 }),
         api.policies(),
       ]);
       setClaims(claimResponse.items);
+      setPagination(claimResponse.pagination);
       setPolicies(policyResponse.items);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
@@ -261,7 +298,7 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, search, onLogout]);
+  }, [statusFilter, search, page, onLogout]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -274,15 +311,16 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
   }, [selectedClaim?.id]);
 
   const stats = useMemo(() => ({
-    total: claims.length,
+    total: pagination.total,
     pending: claims.filter(c => c.status === 'submitted' || c.status === 'under_review').length,
     approved: claims.filter(c => c.status === 'approved' || c.status === 'settled').length,
     settled: claims.filter(c => c.status === 'settled').reduce((sum, c) => sum + c.claim_amount, 0),
-  }), [claims]);
+  }), [claims, pagination.total]);
 
   const submitSearch = (event: FormEvent) => {
     event.preventDefault();
     setSearch(searchValue.trim());
+    setPage(1);
     setActiveView('claims');
   };
 
@@ -326,8 +364,9 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
           <section className="insight-banner"><div className="insight-icon"><Sparkles size={18} /></div><div><strong>{isAdmin ? 'A clear queue creates a better experience.' : 'Stay informed at every step.'}</strong><span>{isAdmin ? 'Open a claim to review its details, update its status and leave a note for the audit trail.' : 'Open any claim to see its current status and the full activity history.'}</span></div><ArrowUpRight size={18} className="insight-arrow" /></section>
         </>}
         <section className="claims-section">
-          <div className="section-toolbar"><div><h2>{activeView === 'overview' ? 'Recent claims' : 'Claim register'}</h2><p>{isAdmin ? 'A live view of submitted customer requests.' : 'A history of the requests linked to your policy.'}</p></div><div className="toolbar-actions"><form className="search-box" onSubmit={submitSearch}><Search size={16} /><input value={searchValue} onChange={e => setSearchValue(e.target.value)} placeholder="Search claims" aria-label="Search claims" /><button type="submit" aria-label="Apply search"><ArrowRight size={15} /></button></form><div className="filter-select"><Filter size={15} /><select value={statusFilter} onChange={e => { setStatusFilter(e.target.value); setActiveView('claims'); }} aria-label="Filter by status"><option value="all">All statuses</option><option value="submitted">Submitted</option><option value="under_review">Under review</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="settled">Settled</option></select><ChevronDown size={14} /></div></div></div>
+          <div className="section-toolbar"><div><h2>{activeView === 'overview' ? 'Recent claims' : 'Claim register'}</h2><p>{isAdmin ? 'A live view of submitted customer requests.' : 'A history of the requests linked to your policy.'}</p></div><div className="toolbar-actions"><form className="search-box" onSubmit={submitSearch}><Search size={16} /><input value={searchValue} onChange={e => setSearchValue(e.target.value)} placeholder="Search claims" aria-label="Search claims" /><button type="submit" aria-label="Apply search"><ArrowRight size={15} /></button></form><div className="filter-select"><Filter size={15} /><select value={statusFilter} onChange={e => { setStatusFilter(e.target.value); setPage(1); setActiveView('claims'); }} aria-label="Filter by status"><option value="all">All statuses</option><option value="submitted">Submitted</option><option value="under_review">Under review</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="settled">Settled</option></select><ChevronDown size={14} /></div></div></div>
           {loading ? <div className="loading-state"><div className="spinner" />Loading claims…</div> : <ClaimTable claims={activeView === 'overview' ? claims.slice(0, 5) : claims} isAdmin={isAdmin} onSelect={setSelectedClaim} onCreate={!isAdmin ? () => setShowCreate(true) : undefined} />}
+          {!loading && activeView === 'claims' && pagination.pages > 1 && <div className="pagination-controls"><span>Page {pagination.page} of {pagination.pages} · {pagination.total} claims</span><div><button className="button button-secondary" disabled={page <= 1 || loading} onClick={() => setPage(current => Math.max(1, current - 1))}>Previous</button><button className="button button-secondary" disabled={page >= pagination.pages || loading} onClick={() => setPage(current => Math.min(pagination.pages, current + 1))}>Next</button></div></div>}
           {!loading && activeView === 'overview' && claims.length > 5 && <button className="view-all-button" onClick={() => setActiveView('claims')}>View all claims <ArrowRight size={15} /></button>}
         </section>
         {!isAdmin && <section className="policy-card"><div className="policy-card-icon"><ShieldCheck size={19} /></div><div className="policy-card-copy"><strong>Your active policies</strong><span>{policies.length ? `${policies.length} policy linked to your account` : 'No active policies found'}</span></div><div className="policy-list">{policies.map(policy => <div className="policy-pill" key={policy.id}><span>{policy.policy_number}</span><small>{currency.format(policy.coverage_amount)} cover</small></div>)}</div></section>}

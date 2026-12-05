@@ -5,12 +5,14 @@ from __future__ import annotations
 import hashlib
 import json
 import secrets
-from datetime import date
-from decimal import Decimal, InvalidOperation
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from flask import Blueprint, current_app, jsonify, request
-from flask_jwt_extended import create_access_token, get_jwt, get_jwt_identity, jwt_required
-from sqlalchemy import or_
+from flask_jwt_extended import create_access_token, get_jwt_identity, jwt_required
+from sqlalchemy import or_, update
+from sqlalchemy.orm import joinedload
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from .extensions import db
@@ -45,28 +47,34 @@ def require_role(role: str):
         @wraps(fn)
         @jwt_required()
         def wrapped(*args, **kwargs):
-            if get_jwt().get("role") != role:
-                return error_response("forbidden", f"This action requires the {role} role.", 403)
             user = current_user()
             if user is None:
                 return error_response("unauthorized", "The user account no longer exists.", 401)
+            if user.role != role:
+                return error_response("forbidden", f"This action requires the {role} role.", 403)
             return fn(*args, **kwargs)
         return wrapped
     return decorator
 
 
+def current_app_date() -> date:
+    """Return today's date in the configured policyholder timezone."""
+    return datetime.now(ZoneInfo(current_app.config.get("APP_TIMEZONE", "Asia/Kolkata"))).date()
+
+
 def parse_amount(value) -> Decimal | None:
     try:
         amount = Decimal(str(value))
+        if not amount.is_finite() or amount <= 0 or amount > Decimal("9999999999.99"):
+            return None
+        rounded = amount.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     except (InvalidOperation, TypeError, ValueError):
         return None
-    if not amount.is_finite() or amount <= 0 or amount > Decimal("9999999999.99"):
-        return None
-    return amount.quantize(Decimal("0.01"))
+    return rounded if rounded > 0 else None
 
 
 def claim_access_or_404(claim_id: int, user: User) -> Claim | None:
-    query = Claim.query.filter_by(id=claim_id)
+    query = Claim.query.options(joinedload(Claim.policy), joinedload(Claim.customer)).filter_by(id=claim_id)
     if user.role != "admin":
         query = query.filter_by(customer_id=user.id)
     return query.first()
@@ -121,7 +129,7 @@ def list_claims():
     user = current_user()
     if user is None:
         return error_response("unauthorized", "The user account no longer exists.", 401)
-    query = Claim.query
+    query = Claim.query.options(joinedload(Claim.policy), joinedload(Claim.customer))
     if user.role != "admin":
         query = query.filter_by(customer_id=user.id)
 
@@ -171,7 +179,7 @@ def create_claim():
         incident_date = date.fromisoformat(incident_date_raw)
     except ValueError:
         return error_response("validation_error", "Incident date must use YYYY-MM-DD format.", 400)
-    if incident_date > date.today():
+    if incident_date > current_app_date():
         return error_response("validation_error", "Incident date cannot be in the future.", 400)
 
     policy = Policy.query.filter_by(policy_number=policy_number, owner_id=user.id, status="active").first()
@@ -227,9 +235,15 @@ def create_claim():
         # A concurrent retry may have won the unique-key race.
         if idempotency_key:
             existing = IdempotencyRecord.query.filter_by(user_id=user.id, key=idempotency_key).first()
-            if existing and existing.request_hash == request_hash:
-                replay = db.session.get(Claim, existing.claim_id)
-                return jsonify({"item": replay.to_dict(), "replayed": True}), 200
+            if existing:
+                if existing.request_hash == request_hash:
+                    replay = db.session.get(Claim, existing.claim_id)
+                    return jsonify({"item": replay.to_dict(), "replayed": True}), 200
+                return error_response(
+                    "idempotency_conflict",
+                    "This idempotency key was already used with a different request.",
+                    409,
+                )
         return error_response("conflict", "The claim could not be created because of a conflicting request.", 409)
     except SQLAlchemyError:
         db.session.rollback()
@@ -260,7 +274,13 @@ def get_claim_history(claim_id: int):
     claim = claim_access_or_404(claim_id, user)
     if claim is None:
         return error_response("not_found", "Claim not found.", 404)
-    return jsonify({"items": [event.to_dict() for event in claim.history]})
+    events = (
+        ClaimHistory.query.options(joinedload(ClaimHistory.actor))
+        .filter_by(claim_id=claim.id)
+        .order_by(ClaimHistory.created_at)
+        .all()
+    )
+    return jsonify({"items": [event.to_dict() for event in events]})
 
 
 @api.post("/claims/<int:claim_id>/settlement-audit")
@@ -278,7 +298,12 @@ def audit_claim_settlement(claim_id: int):
     if not isinstance(payload, dict):
         return error_response("validation_error", "A JSON object is required.", 400)
     try:
-        result = build_settlement_audit(payload)
+        result = build_settlement_audit(payload, claim_context={
+            "claim_amount": claim.claim_amount,
+            "coverage_amount": claim.policy.coverage_amount,
+            "claim_status": claim.status,
+            "policy_number": claim.policy.policy_number,
+        })
     except SettlementAuditError as exc:
         return error_response("validation_error", str(exc), 400)
     return jsonify({"item": result, "claim_number": claim.claim_number})
@@ -286,7 +311,7 @@ def audit_claim_settlement(claim_id: int):
 
 @api.patch("/claims/<int:claim_id>/status")
 @require_role("admin")
-def update_claim_status(claim_id: Int):
+def update_claim_status(claim_id: int):
     admin = current_user()
     claim = db.session.get(Claim, claim_id)
     if claim is None:
@@ -307,7 +332,18 @@ def update_claim_status(claim_id: Int):
         return error_response("validation_error", "Note must be 500 characters or fewer.", 400)
 
     previous = claim.status
-    claim.status = next_status
+    transition = db.session.execute(
+        update(Claim)
+        .where(Claim.id == claim.id, Claim.status == previous)
+        .values(status=next_status)
+    )
+    if transition.rowcount != 1:
+        db.session.rollback()
+        return error_response(
+            "status_conflict",
+            "The claim status changed while this request was being processed. Reload the claim and try again.",
+            409,
+        )
     db.session.add(ClaimHistory(
         claim_id=claim.id,
         actor_id=admin.id,

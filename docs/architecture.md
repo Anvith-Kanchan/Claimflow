@@ -45,7 +45,7 @@ Transitions are enforced on the server. Customers can create and read their own 
 - Reject non-positive amounts, future incident dates and claims above policy coverage.
 - Require a rejection reason and persist it in the audit history.
 - Use a unique `(user_id, key)` constraint for idempotency; reject reuse of a key with a different payload.
-- Apply role checks and object-level ownership checks in the API, not only in the UI.
+- Apply role checks against the current database user and object-level ownership checks in the API, not only in the UI.\n- Use conditional status updates so concurrent reviewers cannot both transition from the same previous state.\n- Run demo seeding as a one-shot Compose service, not in every API replica.
 - Keep secrets in environment variables; the committed defaults are for local demo use only.
 - The demo stores its JWT in browser local storage for simplicity; production should use secure HttpOnly/SameSite cookies or a backend-for-frontend pattern.
 - Use SQL indexes for customer chronology, status queues and claim-number lookups.
@@ -58,4 +58,4 @@ This repository is a learning/demo application, not an insurance production syst
 
 The settlement review is a pure calculation in `backend/app/settlement_audit.py`, exposed through an authenticated, object-authorised route. It accepts user-entered invoice, assessment, deduction and payout figures and returns deterministic arithmetic checks and evidence prompts. The calculation has no database writes and does not alter claim status. This separation makes the business rules straightforward to test independently of Flask.
 
-The frontend launcher is mounted separately from the claim dashboard. It submits figures to the API, displays reconciliation totals and flags, and prepares a neutral explanation request. Policy add-ons are self-reported in this MVP; uploaded policy-document verification is deliberately not claimed.
+The settlement review is opened from the selected claim detail, so the claim reference and parent policy context are already known. It submits figures to the API, displays reconciliation totals and flags, and prepares a neutral explanation request. Policy add-ons are self-reported in this MVP; uploaded policy-document verification and persisted audit snapshots are deliberately not claimed.

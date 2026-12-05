@@ -22,7 +22,6 @@ export function getToken() {
 export function saveToken(token: string | null) {
   if (token) localStorage.setItem(TOKEN_KEY, token);
   else localStorage.removeItem(TOKEN_KEY);
-  window.dispatchEvent(new Event('claimflow:auth-change'));
 }
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -57,8 +56,11 @@ export const api = {
   async me() {
     return request<{ user: User }>('/auth/me');
   },
-  async claims(params: { status?: string; q?: string } = {}) {
-    const query = new URLSearchParams({ page: '1', per_page: '50' });
+  async claims(params: { status?: string; q?: string; page?: number; per_page?: number } = {}) {
+    const query = new URLSearchParams({
+      page: String(params.page ?? 1),
+      per_page: String(params.per_page ?? 50),
+    });
     if (params.status && params.status !== 'all') query.set('status', params.status);
     if (params.q) query.set('q', params.q);
     return request<PaginatedClaims>(`/claims?${query.toString()}`);

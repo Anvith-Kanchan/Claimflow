@@ -10,7 +10,7 @@ ClaimFlow is evolving from a basic claim tracker into **ClaimFlow Lens**. It hel
 
 The differentiated workflow is not another claim tracker. It is a read-only settlement review that checks (1) the invoice-to-assessment gap, (2) whether listed deductions reconcile with the assessment-to-payout gap, (3) deductions without an explanation or policy-clause reference, and (4) user-reported add-on/deduction combinations that should be checked against the actual policy wording. It generates neutral, copyable questions for the insurer.
 
-**Important limits:** this MVP uses figures and add-ons entered by the user. It does not read policy PDFs, determine coverage, prove insurer wrongdoing or establish that a deduction is unlawful. A flag means “verify and ask for evidence”, not “the insurer is wrong”. See [`docs/industry-problem.md`](docs/industry-problem.md) for the public evidence behind the pivot and its roadmap.
+**Important limits:** this MVP uses figures and add-ons entered by the user. It does not read policy PDFs, determine coverage, prove insurer wrongdoing or establish that a deduction is unlawful. It highlights nil payouts, deductions above the assessment, claim/invoice differences, and missing item-wise explanations, but a zero payout is not automatically a repudiation. Audits are currently stateless and are not retained after the request. A flag means “verify and ask for evidence”, not “the insurer is wrong”. See [`docs/industry-problem.md`](docs/industry-problem.md) for the public evidence behind the pivot and its roadmap.
 ## What it includes
 
 - Customer and administrator demo experiences.
@@ -59,9 +59,15 @@ See [`docs/architecture.md`](docs/architecture.md) for the entity model, request
 
 ### 1. Start the backend
 
-From the repository root:
+From the repository root, optionally create the backend environment file before entering the backend folder:
 
 ```bash
+# macOS / Linux
+cp backend/.env.example backend/.env
+
+# Windows PowerShell
+Copy-Item backend/.env.example backend/.env
+
 cd backend
 python -m venv .venv
 ```
@@ -76,7 +82,7 @@ source .venv/bin/activate
 .venv\Scripts\Activate.ps1
 ```
 
-Optionally copy `backend/.env.example` to `backend/.env` and replace the secrets. The defaults allow a local walkthrough but are not production secrets.
+When using the optional environment file, edit it and set different strong values for both secrets. The local demo defaults are not suitable for a public deployment.
 
 Install dependencies and initialise demo data:
 
@@ -92,7 +98,7 @@ Start the API:
 python run.py
 ```
 
-The API is available at `http://localhost:5000`. A health check is available at `http://localhost:5000/api/health`.
+The API is available at `http://localhost:5000`. A health check is available at `http://localhost:5000/api/health`. Claim incident dates are validated in `APP_TIMEZONE` (default: `Asia/Kolkata`) so the browser and API agree around midnight IST.
 
 ### 2. Start the frontend
 
@@ -100,7 +106,7 @@ Open a second terminal from the repository root:
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
@@ -125,9 +131,9 @@ From the repository root:
 docker compose up --build
 ```
 
-Open `http://localhost:8080`. Compose starts PostgreSQLL, the API and the Nginx frontend. The API seeds the demo accounts when its container starts.
+Open `http://localhost:8080`. Compose starts PostgreSQL, runs a one-shot `seed` service, then starts the API and Nginx frontend. Seeding is separate from API startup so scaling API containers does not run the demo seed concurrently.
 
-For anything beyond a local demo, set strong unique values for `SECRET_KEY`, `jutter_SECRET_KEY` and `POSTGRES_PASSWORD` in a root `.env` file. Never reuse the committed demo defaults in a public deployment.
+For a production-like deployment, set `APP_ENV=production` and strong, distinct values (at least 32 characters) for `SECRET_KEY`, `JWT_SECRET_KEY` and `POSTGRES_PASSWORD` in a root `.env` file. The API refuses to start in production mode if either signing secret is missing, weak or identical. Never reuse the local Compose defaults in a public deployment.
 
 ## Run tests
 
@@ -156,7 +162,7 @@ Build the frontend:
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm run build
 ```
 
@@ -180,6 +186,7 @@ The API owns the transition rules. A customer cannot approve their own claim. A 
 | `GET` | `/api/claims` | Authenticated | List visible claims; supports filters and pagination |
 | `GET` | `/api/claims/{id}` | Owner/Admin | Get claim details |
 | `GET` | `/api/claims/{id}/history` | Owner/Admin | Get the activity trail |
+| `POST` | `/api/claims/{id}/settlement-audit` | Owner/Admin | Reconcile settlement figures and surface evidence questions |
 | `PATCH` | `/api/claims/{id}/status` | Admin | Apply an allowed status transition |
 
 Full request and response details are in [`docs/api.md`](docs/api.md).
@@ -198,7 +205,7 @@ This is a portfolio MVP, not a production insurance platform. Deliberate next st
 
 - Add database migrations with Flask-Migrate/Alembic.
 - Move browser authentication to secure HttpOnly/SameSite cookies or a backend-for-frontend, then add refresh-token rotation, token revocation and rate limiting.
-- Add concurrency-safe transition updates and optimistic locking.
+- Continue hardening concurrent workflows and add transaction-level concurrency tests.
 - Add secure document upload with file type checks, size limits and malware scanning.
 - Add structured logs, correlation IDs, metrics and audit retention policies.
 - Add stronger field-level permissions, privacy controls and automated security tests.

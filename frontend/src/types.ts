@@ -75,6 +75,7 @@ export interface SettlementAuditResult {
     actual_payout: string;
     calculated_payout: string;
     unexplained_difference: string;
+    excess_deductions: string;
     invoice_less_payout: string;
   };
   deductions: Array<SettlementAuditDeductionInput & { label: string }>;
