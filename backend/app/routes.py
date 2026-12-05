@@ -16,7 +16,7 @@ from sqlalchemy.orm import joinedload
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from .extensions import db
-from .models import Claim, ClaimHistory, IdempotencyRecord, Policy, User
+from .models import Claim, ClaimHistory, IdempotencyRecord, Policy, SettlementAuditRecord, User
 from .settlement_audit import SettlementAuditError, build_settlement_audit
 from .document_extraction import DocumentExtractionError, extract_with_openai, read_pdf_pages
 
@@ -308,6 +308,133 @@ def audit_claim_settlement(claim_id: int):
     except SettlementAuditError as exc:
         return error_response("validation_error", str(exc), 400)
     return jsonify({"item": result, "claim_number": claim.claim_number})
+
+
+@api.post("/claims/<int:claim_id>/settlement-audits")
+@jwt_required()
+def save_settlement_audit(claim_id: int):
+    """Persist an explicitly requested, source-document-free audit snapshot."""
+    user = current_user()
+    if user is None:
+        return error_response("unauthorized", "The user account no longer exists.", 401)
+    claim = claim_access_or_404(claim_id, user)
+    if claim is None:
+        return error_response("not_found", "Claim not found.", 404)
+
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return error_response("validation_error", "A JSON object is required.", 400)
+    try:
+        result = build_settlement_audit(payload, claim_context={
+            "claim_amount": claim.claim_amount,
+            "coverage_amount": claim.policy.coverage_amount,
+            "claim_status": claim.status,
+            "policy_number": claim.policy.policy_number,
+        })
+    except SettlementAuditError as exc:
+        return error_response("validation_error", str(exc), 400)
+
+    totals = result["totals"]
+    motor = result.get("motor_rule_checks", {})
+    ctl = motor.get("ctl", {})
+    saved_input = {
+        "garage_invoice": totals["garage_invoice"],
+        "assessed_amount": totals["surveyor_assessed"],
+        "actual_payout": totals["actual_payout"],
+        "deductions": [
+            {
+                "type": item["type"],
+                "amount": item["amount"],
+                "reason": item["reason"],
+                "policy_clause": item["policy_clause"],
+            }
+            for item in result["deductions"]
+        ],
+        "policy_add_ons": result["policy_add_ons"],
+        "motor_rule_checks": {
+            "policy_uses_common_part_depreciation_schedule": motor.get("part_schedule_confirmed", False),
+            "part_replacements": [
+                {
+                    "category": item["category"],
+                    "part_amount": item["part_amount"],
+                    "depreciation_applied": item["depreciation_applied"],
+                }
+                for item in motor.get("part_depreciation", [])
+            ],
+            "ctl": {
+                "policy_uses_75_percent_test": ctl.get("policy_uses_75_percent_test", False),
+                **({"idv": ctl["idv"], "repair_retrieval_cost_before_tax": ctl["repair_retrieval_cost_before_tax"]} if ctl.get("policy_uses_75_percent_test") else {}),
+            },
+            "return_to_invoice_addon": motor.get("return_to_invoice_addon", False),
+        },
+    }
+    record = SettlementAuditRecord(
+        claim_id=claim.id,
+        actor_id=user.id,
+        input_snapshot=saved_input,
+        result_snapshot=result,
+    )
+    db.session.add(record)
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        current_app.logger.exception("Settlement audit snapshot could not be saved")
+        return error_response("database_error", "The settlement review could not be saved. Please try again.", 503)
+    return jsonify({"item": record.to_dict()}), 201
+
+
+@api.get("/claims/<int:claim_id>/settlement-audits")
+@jwt_required()
+def list_settlement_audits(claim_id: int):
+    """List recent saved audit snapshots for an accessible claim."""
+    user = current_user()
+    if user is None:
+        return error_response("unauthorized", "The user account no longer exists.", 401)
+    claim = claim_access_or_404(claim_id, user)
+    if claim is None:
+        return error_response("not_found", "Claim not found.", 404)
+
+    try:
+        limit = int(request.args.get("limit", "20"))
+    except (TypeError, ValueError):
+        return error_response("validation_error", "limit must be an integer between 1 and 50.", 400)
+    if not 1 <= limit <= 50:
+        return error_response("validation_error", "limit must be an integer between 1 and 50.", 400)
+
+    records = (
+        SettlementAuditRecord.query.options(joinedload(SettlementAuditRecord.actor))
+        .filter_by(claim_id=claim.id)
+        .order_by(SettlementAuditRecord.created_at.desc(), SettlementAuditRecord.id.desc())
+        .limit(limit)
+        .all()
+    )
+    return jsonify({"items": [record.to_dict() for record in records]})
+
+
+@api.delete("/claims/<int:claim_id>/settlement-audits/<int:audit_id>")
+@jwt_required()
+def delete_settlement_audit(claim_id: int, audit_id: int):
+    """Delete a saved snapshot created by this user (or by an administrator)."""
+    user = current_user()
+    if user is None:
+        return error_response("unauthorized", "The user account no longer exists.", 401)
+    claim = claim_access_or_404(claim_id, user)
+    if claim is None:
+        return error_response("not_found", "Claim not found.", 404)
+    record = SettlementAuditRecord.query.filter_by(id=audit_id, claim_id=claim.id).first()
+    if record is None:
+        return error_response("not_found", "Saved settlement review not found.", 404)
+    if user.role != "admin" and record.actor_id != user.id:
+        return error_response("forbidden", "You can only delete settlement reviews you saved.", 403)
+    db.session.delete(record)
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        current_app.logger.exception("Settlement audit snapshot deletion failed")
+        return error_response("database_error", "The settlement review could not be deleted. Please try again.", 503)
+    return jsonify({"deleted": True})
 
 
 @api.post("/claims/<int:claim_id>/settlement-extraction")
