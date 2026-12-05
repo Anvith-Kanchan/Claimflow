@@ -96,6 +96,16 @@ def test_specialised_motor_deduction_categories_generate_targeted_questions():
     assert any("GST" in question for question in result["questions_to_ask"])
 
 
+def test_audit_flags_when_parent_claim_is_not_marked_settled():
+    result = build_settlement_audit(sample_payload(), claim_context={
+        "claim_amount": "42500.00",
+        "coverage_amount": "500000.00",
+        "claim_status": "under_review",
+    })
+    assert "claim_not_marked_settled" in {flag["code"] for flag in result["flags"]}
+    assert any("provisional or the final settlement" in question for question in result["questions_to_ask"])
+
+
 def test_audit_checks_parent_claim_amount_and_recorded_policy_limit():
     result = build_settlement_audit(sample_payload(), claim_context={
         "claim_amount": "40000.00",
