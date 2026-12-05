@@ -8,9 +8,9 @@ ClaimFlow is evolving from a basic claim tracker into **ClaimFlow Lens**. It hel
 
 ## ClaimFlow Lens: make every rupee explainable
 
-The differentiated workflow is not another claim tracker. It is a read-only settlement review that checks (1) the invoice-to-assessment gap, (2) whether listed deductions reconcile with the assessment-to-payout gap, (3) deductions without an explanation or policy-clause reference, and (4) user-reported add-on/deduction combinations that should be checked against the actual policy wording. It generates neutral, copyable questions for the insurer.
+ClaimFlow Lens is the hero workflow: upload a selectable-text garage invoice / settlement PDF or paste an insurer email, inspect AI-extracted source quotes, confirm the draft and run deterministic settlement checks. Three fictional one-click motor scenarios are available for demos. Results include a rupee flow, policy-dependent review flags, a neutral insurer clarification, an escalation pack and an optional saved snapshot.
 
-**Important limits:** this MVP uses figures and add-ons entered by the user. It does not read policy PDFs, determine coverage, prove insurer wrongdoing or establish that a deduction is unlawful. It highlights nil payouts, deductions above the assessment, claim/invoice differences, and missing item-wise explanations, but a zero payout is not automatically a repudiation. Audits are currently stateless and are not retained after the request. A flag means “verify and ask for evidence”, not “the insurer is wrong”. See [`docs/industry-problem.md`](docs/industry-problem.md) for the public evidence behind the pivot and its roadmap.
+**Important limits:** extraction reads selectable-text PDFs only; scanned-image OCR and policy-clause verification are not included. AI values remain drafts and are applied only after human confirmation. Saved audit snapshots are opt-in and store figures / outputs—not original PDFs or pasted source text. The optional 50% / 30% / nil part-depreciation schedule and 75% IDV TL/CTL check are enabled only after the user confirms that their specific policy wording uses those rules. RTI wording varies; ClaimFlow does not calculate an entitlement or decide coverage. A flag means “verify and ask for evidence”, not “the insurer is wrong”. See [`docs/industry-problem.md`](docs/industry-problem.md) for the public evidence behind the pivot and its roadmap.
 ## What it includes
 
 - Customer and administrator demo experiences.
@@ -118,7 +118,7 @@ To enable the document reader, add an OpenAI API key to `backend/.env`:
 
 ```dotenv
 OPENAI_API_KEY=your-backend-only-api-key
-OPENAI_MODEL=gpt-5.5
+OPENAI_MODEL=gpt-5.6
 ```
 
 Restart the Flask API after changing the environment file. Keep the key on the backend; never put it in Vite / frontend environment variables. The reader accepts selectable-text PDFs up to 4 MB (10 pages) or pasted insurer email/SMS text. Scanned-image OCR is not included. The source is sent to the configured AI provider for extraction, but ClaimFlow does not save the uploaded source. Redact unnecessary personal details first. Each extracted figure is a proposal, not evidence of correctness: quoted source snippets are checked against the supplied text and the user must confirm the draft before running the arithmetic engine. Manual entry and fictional demo scenarios work without an API key.
@@ -145,6 +145,12 @@ docker compose up --build
 Open `http://localhost:8080`. Compose starts PostgreSQL, runs a one-shot `seed` service, then starts the API and Nginx frontend. Seeding is separate from API startup so scaling API containers does not run the demo seed concurrently.
 
 For a production-like deployment, set `APP_ENV=production` and strong, distinct values (at least 32 characters) for `SECRET_KEY`, `JWT_SECRET_KEY` and `POSTGRES_PASSWORD` in a root `.env` file. The API refuses to start in production mode if either signing secret is missing, weak or identical. Never reuse the local Compose defaults in a public deployment.
+
+## Saved reviews and policy-specific checks
+
+After reviewing the arithmetic, the user can explicitly save a snapshot against the claim. The snapshot includes the entered amounts, deduction descriptions, enabled rule checks and deterministic result; the original uploaded PDF / pasted source is not stored. Users can reopen or delete snapshots. The local seed command runs `db.create_all()`, which creates the additional snapshot table in an existing local database; a production deployment should use a managed migration before release.
+
+The optional part-depreciation check compares one entered replacement-part value and depreciation amount with the referenced 50% (specified rubber / nylon / plastic, tyres / tubes, batteries and airbags), 30% (fibre-glass) and nil (glass) rates. It is available only after the user confirms their own policy wording uses that schedule and is suppressed when Zero Depreciation is selected. The optional 75% TL/CTL check compares entered repair + retrieval estimate before taxes with the policy-schedule IDV only after the user confirms that this product uses that threshold. IRDAI's 2024 General Insurance Master Circular requires insurers to set and publish their own TL/CTL criteria, so 75% is not assumed to be universal. RTI prompts for endorsement review but never estimates an RTI payment.
 
 ## Grievance preparation
 
