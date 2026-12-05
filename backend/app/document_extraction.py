@@ -146,8 +146,8 @@ def read_image_mime(image_bytes: bytes, filename: str) -> str:
     """Validate a supported raster image by extension and file signature."""
     suffix = filename.lower().rsplit(".", 1)[-1] if "." in filename else ""
     signatures = {
-        "png": (b"\\x89PNG\\r\\n\\x1a\\n", "image/png"),
-        "jpg": (b"\\xff\\xd8\\xff", "image/jpeg"),
+        "png": (b"\x89PNG\r\n\x1a\n", "image/png"),
+        "jpg": (b"\xff\xd8\xff", "image/jpeg"),
         "jpeg": (b"\\xff\\xd8\\xff", "image/jpeg"),
         "webp": (None, "image/webp"),
     }
@@ -348,7 +348,7 @@ def extract_with_openai(
             ],
         }]
     else:
-        input_payload = f"Extract settlement figures from this source.\\n\\n{source}"
+        input_payload = f"Extract settlement figures from this source.\n\n{source}"
     response = client.responses.create(
         model=model,
         instructions=EXTRACTION_INSTRUCTIONS,
