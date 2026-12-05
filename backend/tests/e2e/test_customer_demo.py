@@ -1,5 +1,8 @@
-import re
+import pytest
 
+pytest.importorskip("playwright.sync_api")
+
+import re
 from playwright.sync_api import Page, expect
 
 
