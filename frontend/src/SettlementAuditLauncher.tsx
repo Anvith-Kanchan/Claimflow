@@ -75,24 +75,41 @@ function SeverityIcon({ severity }: { severity: string }) {
 
 function SettlementWaterfall({ result }: { result: SettlementAuditResult }) {
   const totals = result.totals;
+  const invoice = numberValue(totals.garage_invoice);
+  const assessed = numberValue(totals.surveyor_assessed);
+  const calculated = numberValue(totals.calculated_payout);
+  const actual = numberValue(totals.actual_payout);
   const rows = [
-    { label: 'Garage invoice', value: numberValue(totals.garage_invoice), tone: 'invoice' },
-    { label: 'Surveyor assessment', value: numberValue(totals.surveyor_assessed), tone: 'assessment' },
-    { label: 'Itemised deductions', value: numberValue(totals.itemised_deductions), tone: 'deductions' },
-    { label: 'Calculated payout', value: numberValue(totals.calculated_payout), tone: 'calculated' },
-    { label: 'Actual payout', value: numberValue(totals.actual_payout), tone: 'actual' },
-    { label: 'Unexplained difference', value: Math.abs(numberValue(totals.unexplained_difference)), tone: 'unexplained' },
-  ];
-  const scale = Math.max(...rows.map(row => row.value), 1);
+    { label: 'Garage invoice', kind: 'total', value: invoice, tone: 'invoice' },
+    { label: 'Assessment adjustment', kind: 'change', from: invoice, to: assessed, value: assessed - invoice, tone: 'assessment' },
+    { label: 'Surveyor assessment', kind: 'total', value: assessed, tone: 'assessment-total' },
+    { label: 'Deductions applied', kind: 'change', from: assessed, to: calculated, value: calculated - assessed, tone: 'deductions' },
+    { label: 'Calculated payout', kind: 'total', value: calculated, tone: 'calculated' },
+    { label: 'Difference to actual payout', kind: 'change', from: calculated, to: actual, value: actual - calculated, tone: 'unexplained' },
+    { label: 'Actual payout', kind: 'total', value: actual, tone: 'actual' },
+  ] as const;
+  const scale = Math.max(invoice, assessed, calculated, actual, 1);
 
   return <section className="audit-waterfall">
-    <div className="audit-waterfall-heading"><strong>Rupee waterfall</strong><span>Invoice → assessment → deductions → payout</span></div>
-    {rows.map(row => <div className="audit-waterfall-row" key={row.label}>
-      <span>{row.label}</span>
-      <div className="audit-waterfall-track"><div className={`audit-waterfall-bar audit-waterfall-${row.tone}`} style={{ width: `${Math.max(row.value / scale * 100, row.value > 0 ? 1 : 0)}%` }} /></div>
-      <strong>{currency.format(row.value)}</strong>
-    </div>)}
-    <p>Bar lengths compare amounts on the same scale. They show arithmetic only; coverage and policy treatment still depend on the actual wording.</p>
+    <div className="audit-waterfall-heading"><strong>Rupee waterfall</strong><span>Each step reconciles to the next amount</span></div>
+    {rows.map(row => {
+      const isChange = row.kind === 'change';
+      const startValue = isChange ? Math.min(row.from, row.to) : 0;
+      const widthValue = isChange ? Math.abs(row.to - row.from) : row.value;
+      const sign = isChange ? (row.value > 0 ? '+' : row.value < 0 ? '−' : '') : '';
+      const tone = isChange && row.value > 0 ? 'increase' : row.tone;
+      return <div className={'audit-waterfall-row ' + (isChange ? 'audit-waterfall-change-row' : '')} key={row.label}>
+        <span>{row.label}</span>
+        <div className="audit-waterfall-track">
+          <div
+            className={'audit-waterfall-bar audit-waterfall-' + tone}
+            style={{ left: (startValue / scale * 100) + '%', width: (widthValue / scale * 100) + '%' }}
+          />
+        </div>
+        <strong>{isChange ? sign + currency.format(Math.abs(row.value)) : currency.format(row.value)}</strong>
+      </div>;
+    })}
+    <p>The assessed-value step and payout bridge are arithmetic comparisons. Coverage and the treatment of repair lines still depend on the actual policy wording.</p>
   </section>;
 }
 
