@@ -40,7 +40,9 @@ def create_app(test_config: dict | None = None) -> Flask:
         JWT_ACCESS_TOKEN_EXPIRES=timedelta(hours=8),
         JWT_TOKEN_LOCATION=["headers"],
         JSON_SORT_KEYS=False,
-        MAX_CONTENT_LENGTH=1 * 1024 * 1024,
+        MAX_CONTENT_LENGTH=5 * 1024 * 1024,
+        OPENAI_API_KEY=os.getenv("OPENAI_API_KEY"),
+        OPENAI_MODEL=os.getenv("OPENAI_MODEL", "gpt-5.5"),
     )
     if test_config:
         app.config.update(test_config)
