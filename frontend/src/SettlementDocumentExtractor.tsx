@@ -10,7 +10,7 @@ type AppliedDraft = {
   deductions: Array<{ type: string; amount: string; reason: string; policy_clause: string }>;
 };
 
-function EvidenceLine({ label, value, page, evidence, verified }: {
+function EvidenceLine({ label, value, page, evidence, verified, visualSource }: {
   label: string; value: string | null; page: number | null; evidence: string; verified: boolean; visualSource: boolean;
 }) {
   return <div className="extraction-evidence-row">
@@ -46,7 +46,7 @@ export default function SettlementDocumentExtractor({ claimId, onApply }: {
       return;
     }
     if (!file && !sourceText.trim()) {
-      setError('Upload a PDF or paste settlement email / SMS text first.');
+      setError('Upload a PDF / image or paste settlement email / SMS text first.');
       return;
     }
     setBusy(true);
@@ -98,14 +98,14 @@ export default function SettlementDocumentExtractor({ claimId, onApply }: {
     </label>
     {file && <p className="extraction-file"><FileUp size={13} />{file.name} · {(file.size / 1024).toFixed(0)} KB</p>}
     {previewUrl && <img className="extraction-image-preview" src={previewUrl} alt="Selected settlement document preview for visual verification" />}
-    <label className="extraction-consent"><input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} /><span>I consent to send this PDF's extracted text or this image to the AI provider configured by the project operator. I have removed unnecessary personal details.</span></label>
+    <label className="extraction-consent"><input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} /><span>I consent to send this PDF's extracted text, this image or pasted text to the AI provider configured by the project operator. I have removed unnecessary personal details.</span></label>
     <button type="button" className="button button-secondary extraction-run" onClick={() => void extract()} disabled={busy || !consent}>
       <FileSearch size={15} />{busy ? 'Reading document…' : 'Extract settlement fields'}
     </button>
     {error && <div className="audit-error"><AlertCircle size={15} />{error}</div>}
     {draft && <div className="extraction-result">
       <div className="extraction-result-heading"><strong>Extraction draft</strong><span>{draft.source_name} · {draft.document_type.replaceAll('_', ' ')}</span></div>
-      <p className="extraction-warning">AI suggestions only. Check every value against the original document. ClaimFlow has not run the arithmetic yet.</p>
+      <p className="extraction-warning">AI suggestions only. Check every value against the original document. ClaimFlow has not run the arithmetic yet. {draft.source_verification_mode === 'visual_review' ? 'Image quotes cannot be matched to a local text layer; visually verify every field using the preview.' : 'Text quotes are matched to the supplied text, but that does not prove the correct line was selected.'}</p>
       <div className="extraction-evidence-list">
         <EvidenceLine label="Garage invoice" {...draft.fields.garage_invoice} visualSource={draft.source_verification_mode === 'visual_review'} />
         <EvidenceLine label="Surveyor assessment" {...draft.fields.assessed_amount} visualSource={draft.source_verification_mode === 'visual_review'} />
