@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { BookOpenCheck, FileSearch, FileText, Search, ShieldCheck } from 'lucide-react';
 import { api, ApiError } from './api';
 import type { PolicyClauseReview as PolicyClauseReviewResult } from './types';
@@ -34,6 +34,7 @@ export default function PolicyClauseFinder({
   claimId: number;
   deductions: DeductionQuery[];
 }) {
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [sourceText, setSourceText] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [result, setResult] = useState<PolicyClauseReviewResult | null>(null);
@@ -42,6 +43,7 @@ export default function PolicyClauseFinder({
 
   const loadSample = () => {
     setFile(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
     setSourceText(fictionalPolicySample);
     setResult(null);
     setError('');
@@ -104,6 +106,7 @@ export default function PolicyClauseFinder({
 
     <label className="audit-label">Upload policy wording (selectable-text PDF)
       <input
+        ref={fileInputRef}
         type="file"
         accept="application/pdf,.pdf"
         onChange={event => {
@@ -124,6 +127,7 @@ export default function PolicyClauseFinder({
         onChange={event => {
           setSourceText(event.target.value);
           setFile(null);
+          if (fileInputRef.current) fileInputRef.current.value = '';
           setResult(null);
           setError('');
         }}
