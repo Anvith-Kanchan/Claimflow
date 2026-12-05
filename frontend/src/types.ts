@@ -143,6 +143,7 @@ export interface SettlementExtractionDraft {
   warnings: string[];
   requires_human_confirmation: true;
   source_is_not_saved: true;
+  source_verification_mode: 'text_match' | 'visual_review';
 }
 
  
