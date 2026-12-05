@@ -127,9 +127,11 @@ Example JSON request:
 
 The PDF path accepts files up to 4 MB and 10 pages, provided the PDF contains selectable text. Pasted / extracted text is limited to 30,000 characters. Scanned PDFs, image uploads and OCR are not supported by this endpoint.
 
-The implementation uses local, explainable keyword matching over the supplied text. It returns up to three candidate excerpts per deduction with page numbers (for PDFs), detected headings and matched terms. Results use `candidate_passages_found` or `no_candidate_found`; these are retrieval statuses, not coverage findings. The lookup does not use embeddings, a language model, external provider processing or a policy database. The source is processed in memory and is not saved by ClaimFlow. The candidate excerpts are not automatically inserted into the settlement audit's policy-clause field.
+The implementation uses a transparent hybrid **lexical** retrieval pipeline over the supplied text: category / exact phrase matching, a curated motor-policy synonym vocabulary, corpus-local BM25-style term ranking and reciprocal-rank fusion (RRF). It returns up to three primary candidate excerpts per deduction with page numbers (for PDFs), headings, matched terms, detected relationship tags and clause references. It separately surfaces up to three likely context passages for exclusions / limitations, endorsements / add-ons, schedules, definitions, conditions and cross-references.
 
-A missing candidate does not establish that the policy has no applicable clause. Users must review the complete clause, definitions, schedule, add-ons, endorsements, exclusions and claim facts. The feature does not decide whether a deduction is valid, payable, lawful or covered.
+This is not vector-embedding retrieval or true semantic understanding. No model, external provider, vector database or API key is required. The source is processed in memory and is not saved by ClaimFlow. Context passages are ranked by their detected wording and document order; they are **not guaranteed to be legally or structurally linked** to a primary candidate. The candidate excerpts are not automatically inserted into the settlement audit's policy-clause field.
+
+A missing candidate does not establish that the policy has no applicable clause. Users must review the complete wording, definitions, schedule, add-ons, endorsements, exclusions, conditions and claim facts. The feature does not decide whether a deduction is valid, payable, lawful or covered.
 
 ## Saved settlement audit snapshots
 
