@@ -118,7 +118,7 @@ def test_local_cross_encoder_can_rerank_contextual_policy_leads(monkeypatch):
             "SECTION II — EXCLUSIONS\\n"
             "Flood damage is excluded from this policy.\\n\\n"
             "ENDORSEMENT OD-4\\n"
-            "The zero depreciation waiver applies to eligible parts and remains subject to limits."
+            "The waiver applies to eligible parts and remains subject to limits."
         )}],
         [{"type": "depreciation", "reason": "Depreciation on replacement parts"}],
     )
