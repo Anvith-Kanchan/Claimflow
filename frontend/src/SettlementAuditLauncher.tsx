@@ -5,8 +5,10 @@ import {
   Info, Plus, ShieldCheck, Trash2, TriangleAlert, X,
 } from 'lucide-react';
 import { api, ApiError } from './api';
-import type { Claim, SettlementAuditResult } from './types';
+import type { Claim, SettlementAuditInput, SettlementAuditResult } from './types';
 import './settlement.css';
+import EscalationPack from './EscalationPack';
+import SettlementDocumentExtractor from './SettlementDocumentExtractor';
 
 const currency = new Intl.NumberFormat('en-IN', {
   style: 'currency', currency: 'INR', maximumFractionDigits: 0,
@@ -72,9 +74,10 @@ function SeverityIcon({ severity }: { severity: string }) {
 
 type Scenario = 'zero-dep' | 'gap' | 'repudiation';
 
-export default function SettlementAuditLauncher({ initialClaim, embedded = false }: {
+export default function SettlementAuditLauncher({ initialClaim, embedded = false, onReviewComplete }: {
   initialClaim?: Claim;
   embedded?: boolean;
+  onReviewComplete?: (payload: SettlementAuditInput, result: SettlementAuditResult) => void;
 } = {}) {
   const [open, setOpen] = useState(false);
   const [claims, setClaims] = useState<Claim[]>(initialClaim ? [initialClaim] : []);
@@ -117,26 +120,19 @@ export default function SettlementAuditLauncher({ initialClaim, embedded = false
     if (!claimId && claims[0]) setClaimId(String(claims[0].id));
   }, [claims, claimId, initialClaim]);
 
-  const loadPreset = (scenario: Scenario) => {
-    setInvoice('42500');
-    setAssessed('36400');
-    setDeductions(scenario === 'repudiation' ? [] : sampleDeductions.map(item => ({ ...item })));
-    setPayout(scenario === 'gap' ? '27000' : scenario === 'repudiation' ? '0' : '28900');
-    setZeroDep(scenario !== 'repudiation');
-    setConsumablesCover(false);
-    setEngineProtect(false);
-    setResult(null);
-    setError('');
-    setCopied(false);
-  };
+  const buildPayload = (): SettlementAuditInput => ({
+    garage_invoice: invoice,
+    assessed_amount: assessed,
+    actual_payout: payout,
+    deductions: deductions.map(({ type, amount, reason, policy_clause }) => ({ type, amount, reason, policy_clause })),
+    policy_add_ons: [
+      ...(zeroDep ? ['zero_depreciation'] : []),
+      ...(consumablesCover ? ['consumables_cover'] : []),
+      ...(engineProtect ? ['engine_protect'] : []),
+    ],
+  });
 
-  const updateDeduction = (id: number, field: keyof DeductionDraft, value: string) => {
-    setDeductions(current => current.map(item => item.id === id ? { ...item, [field]: value } : item));
-    setResult(null);
-  };
-
-  const runAudit = async (event: FormEvent) => {
-    event.preventDefault();
+  const executeAudit = async (payload: SettlementAuditInput) => {
     if (!selectedClaim) {
       setError('Select one of your claims before running the review.');
       return;
@@ -145,23 +141,59 @@ export default function SettlementAuditLauncher({ initialClaim, embedded = false
     setError('');
     setResult(null);
     try {
-      const response = await api.auditSettlement(selectedClaim.id, {
-        garage_invoice: invoice,
-        assessed_amount: assessed,
-        actual_payout: payout,
-        deductions: deductions.map(({ type, amount, reason, policy_clause }) => ({ type, amount, reason, policy_clause })),
-        policy_add_ons: [
-          ...(zeroDep ? ['zero_depreciation'] : []),
-          ...(consumablesCover ? ['consumables_cover'] : []),
-          ...(engineProtect ? ['engine_protect'] : []),
-        ],
-      });
+      const response = await api.auditSettlement(selectedClaim.id, payload);
       setResult(response.item);
+      onReviewComplete?.(payload, response.item);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : err instanceof Error ? err.message : 'Unable to run the settlement review.');
     } finally {
       setBusy(false);
     }
+  };
+
+  const loadPreset = async (scenario: Scenario) => {
+    const nextDeductions = scenario === 'repudiation'
+      ? []
+      : sampleDeductions.map(item => ({ ...item }));
+    const nextPayout = scenario === 'gap' ? '27000' : scenario === 'repudiation' ? '0' : '28900';
+    const nextZeroDep = scenario === 'zero-dep';
+
+    setInvoice('42500');
+    setAssessed('36400');
+    setPayout(nextPayout);
+    setDeductions(nextDeductions);
+    setZeroDep(nextZeroDep);
+    setConsumablesCover(false);
+    setEngineProtect(false);
+    setCopied(false);
+
+    await executeAudit({
+      garage_invoice: '42500',
+      assessed_amount: '36400',
+      actual_payout: nextPayout,
+      deductions: nextDeductions.map(({ type, amount, reason, policy_clause }) => ({ type, amount, reason, policy_clause })),
+      policy_add_ons: nextZeroDep ? ['zero_depreciation'] : [],
+    });
+  };
+
+  const runAudit = async (event: FormEvent) => {
+    event.preventDefault();
+    await executeAudit(buildPayload());
+  };
+
+  const applyExtraction = (draft: {
+    garage_invoice?: string;
+    assessed_amount?: string;
+    actual_payout?: string;
+    deductions: Array<{ type: string; amount: string; reason: string; policy_clause: string }>;
+  }) => {
+    if (draft.garage_invoice) setInvoice(draft.garage_invoice);
+    if (draft.assessed_amount) setAssessed(draft.assessed_amount);
+    if (draft.actual_payout) setPayout(draft.actual_payout);
+    if (draft.garage_invoice || draft.assessed_amount || draft.actual_payout) setDeductions(
+      draft.deductions.map((item, index) => ({ id: index + 1, ...item })),
+    );
+    setResult(null);
   };
 
   const copyRequest = async () => {
@@ -191,15 +223,16 @@ export default function SettlementAuditLauncher({ initialClaim, embedded = false
         <p>Compare the garage invoice, surveyor assessment, deductions and payout. Find gaps that deserve a clear, clause-specific explanation.</p><div className="audit-sample-disclaimer">Quick scenarios use fictional figures. Replace every value with your settlement documents before relying on a review.</div>
       </div>
       <div className="audit-preset-row" aria-label="Fictional demo scenarios">
-        <button type="button" onClick={() => loadPreset('zero-dep')}>Zero-Dep dispute</button>
-        <button type="button" onClick={() => loadPreset('gap')}>₹1,900 payout gap</button>
-        <button type="button" onClick={() => loadPreset('repudiation')}>Nil payout / repudiation</button>
+        <button type="button" onClick={() => void loadPreset('zero-dep')} disabled={busy}>Zero-Dep depreciation dispute</button>
+        <button type="button" onClick={() => void loadPreset('gap')} disabled={busy}>Unexplained ₹1,900 gap</button>
+        <button type="button" onClick={() => void loadPreset('repudiation')} disabled={busy}>Unexplained total repudiation</button>
       </div>
     </div>
 
     <div className="audit-grid">
       <form className="audit-form-card" onSubmit={runAudit}>
         <div className="audit-card-heading"><div><span className="eyebrow">01 / SETTLEMENT INPUTS</span><h3>What happened to the payout?</h3></div><span className="audit-step-pill">Your figures</span></div>
+        {selectedClaim && <SettlementDocumentExtractor claimId={selectedClaim.id} onApply={applyExtraction} />}
         {!initialClaim && <label className="audit-label">Claim to review
           <select value={claimId} onChange={event => { setClaimId(event.target.value); setResult(null); }} required>
             {claims.map(claim => <option key={claim.id} value={claim.id}>{claim.claim_number} • {claim.policy_number}</option>)}
@@ -255,7 +288,7 @@ export default function SettlementAuditLauncher({ initialClaim, embedded = false
           </div>
           <div className="audit-flags-heading"><strong>What deserves a closer look?</strong><span>{result.flags.length} check{result.flags.length === 1 ? '' : 's'}</span></div>
           <div className="audit-flag-list">{result.flags.map(flag => <article className={`audit-flag audit-flag-${flag.severity}`} key={flag.code}><div className="audit-flag-icon"><SeverityIcon severity={flag.severity} /></div><div><strong>{flag.title}</strong><p>{flag.detail}</p></div></article>)}</div>
-          <div className="audit-questions"><div><strong>Questions to send the insurer</strong><span>Generated from the figures and add-ons you entered.</span></div>{result.questions_to_ask.length ? <ol>{result.questions_to_ask.map(question => <li key={question}>{question}</li>)}</ol> : <p>No specific follow-up question was generated from these inputs. Keep the itemised settlement statement with your records.</p>}<button type="button" className="button button-secondary audit-copy-button" onClick={copyRequest}><ClipboardCopy size={15} />{copied ? 'Copied request' : 'Copy explanation request'}</button></div>
+          <div className="audit-questions"><div><strong>Questions to send the insurer</strong><span>Generated from the figures and add-ons you entered.</span></div>{result.questions_to_ask.length ? <ol>{result.questions_to_ask.map(question => <li key={question}>{question}</li>)}</ol> : <p>No specific follow-up question was generated from these inputs. Keep the itemised settlement statement with your records.</p>}<button type="button" className="button button-secondary audit-copy-button" onClick={copyRequest}><ClipboardCopy size={15} />{copied ? 'Copied request' : 'Copy explanation request'}</button><EscalationPack claimNumber={selectedClaim?.claim_number || ''} policyNumber={selectedClaim?.policy_number || ''} result={result} /></div>
         </>}
       </aside>
     </div>
