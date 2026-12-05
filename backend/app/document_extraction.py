@@ -6,6 +6,7 @@ policyholder confirms it in the frontend and runs the deterministic audit.
 
 from __future__ import annotations
 
+import base64
 import json
 import re
 from decimal import Decimal, InvalidOperation
@@ -175,7 +176,7 @@ def read_pdf_pages(pdf_bytes: bytes, filename: str) -> list[dict[str, Any]]:
 
 
 def build_extraction_draft(
-    parsed: dict[str, Any], source_pages: list[dict[str, Any]], source_name: str
+    parsed: dict[str, Any], source_pages: list[dict[str, Any]], source_name: str, *, visual_source: bool = False
 ) -> dict[str, Any]:
     """Validate model output and attach locally verified source excerpts."""
     if not isinstance(parsed, dict):
@@ -189,7 +190,10 @@ def build_extraction_draft(
     whole_source = _normalise_text(" ".join(str(item.get("text", "")) for item in source_pages))
 
     def field_draft(field_name: str) -> dict[str, Any]:
-        raw = (parsed.get("fields") or {}).get(field_name) or {}
+        raw_fields = parsed.get("fields")
+        if not isinstance(raw_fields, dict):
+            raw_fields = {}
+        raw = raw_fields.get(field_name) or {}
         if not isinstance(raw, dict):
             raw = {}
         amount = _normalise_amount(raw.get("value"))
@@ -223,10 +227,15 @@ def build_extraction_draft(
         "assessed_amount": field_draft("assessed_amount"),
         "actual_payout": field_draft("actual_payout"),
     }
+    raw_warnings = parsed.get("warnings") or []
+    if not isinstance(raw_warnings, list):
+        raw_warnings = [str(raw_warnings)]
     warnings = [
-        str(item)[:300] for item in (parsed.get("warnings") or [])
+        str(item)[:300] for item in raw_warnings
         if isinstance(item, (str, int, float))
     ][:10]
+    if visual_source:
+        warnings.append("Image extraction has no selectable text layer for local quote matching. Visually verify every suggested amount and line item against the original image.");
     for label, item in fields.items():
         if item["value"] is not None and not item["evidence_verified"]:
             warnings.append(f"{label} was extracted without a source excerpt that could be verified locally.")
@@ -285,10 +294,18 @@ def build_extraction_draft(
         "warnings": list(dict.fromkeys(warnings)),
         "requires_human_confirmation": True,
         "source_is_not_saved": True,
+        "source_verification_mode": "visual_review" if visual_source else "text_match",
     }
 
 
-def extract_with_openai(source_pages: list[dict[str, Any]], source_name: str, api_key: str, model: str) -> dict[str, Any]:
+def extract_with_openai(
+    source_pages: list[dict[str, Any]],
+    source_name: str,
+    api_key: str,
+    model: str,
+    *,
+    source_image: tuple[bytes, str] | None = None,
+) -> dict[str, Any]:
     """Call the Responses API for extraction; never perform arithmetic or coverage analysis."""
     from openai import OpenAI
 
@@ -299,10 +316,23 @@ def extract_with_openai(source_pages: list[dict[str, Any]], source_name: str, ap
     if len(source) > MAX_SOURCE_CHARS:
         raise DocumentExtractionError("The supplied document text is too long.")
     client = OpenAI(api_key=api_key, timeout=40.0, max_retries=1)
+    if source_image is not None:
+        image_bytes, mime_type = source_image
+        encoded_image = base64.b64encode(image_bytes).decode("ascii")
+        input_payload = [{
+            "role": "user",
+            "content": [
+                {"type": "input_text", "text": "Extract the explicitly printed figures from this image. Do not infer missing values."},
+                {"type": "input_image", "image_url": f"data:{mime_type};base64,{encoded_image}", "detail": "original"},
+            ],
+        }]
+    else:
+        input_payload = f"Extract settlement figures from this source.\\n\\n{source}"
     response = client.responses.create(
         model=model,
         instructions=EXTRACTION_INSTRUCTIONS,
-        input=f"Extract settlement figures from this source.\n\n{source}",
+        input=input_payload,
+        store=False,
         text={
             "format": {
                 "type": "json_schema",
@@ -316,4 +346,4 @@ def extract_with_openai(source_pages: list[dict[str, Any]], source_name: str, ap
         parsed = json.loads(response.output_text)
     except (json.JSONDecodeError, TypeError):
         raise DocumentExtractionError("The AI provider did not return valid JSON. Try pasting a clearer excerpt.") from None
-    return build_extraction_draft(parsed, source_pages, source_name)
+    return build_extraction_draft(parsed, source_pages, source_name, visual_source=source_image is not None)
