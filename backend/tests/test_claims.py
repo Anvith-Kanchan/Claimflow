@@ -1,4 +1,5 @@
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 
 def valid_claim(**overrides):
@@ -35,7 +36,8 @@ def test_claim_cannot_exceed_policy_coverage(client, customer_headers):
 
 
 def test_future_incident_date_is_rejected(client, customer_headers):
-    future = (date.today() + timedelta(days=1)).isoformat()
+    app_today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
+    future = (app_today + timedelta(days=1)).isoformat()
     response = client.post("/api/claims", json=valid_claim(incident_date=future), headers=customer_headers)
     assert response.status_code == 400
 
