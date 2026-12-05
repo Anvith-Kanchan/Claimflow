@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, CheckCircle2, FileSearch, FileUp, Sparkles } from 'lucide-react';
 import { api, ApiError } from './api';
 import type { SettlementExtractionDraft } from './types';
@@ -11,13 +11,13 @@ type AppliedDraft = {
 };
 
 function EvidenceLine({ label, value, page, evidence, verified }: {
-  label: string; value: string | null; page: number | null; evidence: string; verified: boolean;
+  label: string; value: string | null; page: number | null; evidence: string; verified: boolean; visualSource: boolean;
 }) {
   return <div className="extraction-evidence-row">
     <div className="extraction-evidence-heading">
       <strong>{label}</strong>
       <span>{value ? `₹${value}` : 'Not found'}</span>
-      <small>{verified ? <CheckCircle2 size={12} /> : <AlertCircle size={12} />}{verified ? `Source checked · ${page ? `page ${page}` : 'pasted text'}` : 'Source quote not verified'}</small>
+      <small>{verified ? <CheckCircle2 size={12} /> : <AlertCircle size={12} />}{verified ? `Source checked · ${page ? `page ${page}` : 'pasted text'}` : visualSource ? 'Visual check required' : 'Source quote not verified'}</small>
     </div>
     {evidence && <p>“{evidence}”</p>}
   </div>;
@@ -34,6 +34,11 @@ export default function SettlementDocumentExtractor({ claimId, onApply }: {
   const [error, setError] = useState('');
   const [draft, setDraft] = useState<SettlementExtractionDraft | null>(null);
   const [applied, setApplied] = useState(false);
+  const previewUrl = useMemo(() => file && file.type.startsWith('image/') ? URL.createObjectURL(file) : null, [file]);
+
+  useEffect(() => () => {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+  }, [previewUrl]);
 
   const extract = async () => {
     if (!consent) {
@@ -84,15 +89,16 @@ export default function SettlementDocumentExtractor({ claimId, onApply }: {
       <div className="document-extraction-icon"><Sparkles size={17} /></div>
       <div><strong>AI document reader</strong><span>Extract a draft from a garage invoice or insurer settlement message.</span></div>
     </div>
-    <label className="audit-label">Upload a selectable-text PDF
-      <input type="file" accept="application/pdf,.pdf" onChange={event => { setFile(event.target.files?.[0] || null); setDraft(null); setApplied(false); }} />
+    <label className="audit-label">Upload a PDF or image (PNG / JPG / WebP)
+      <input type="file" accept="application/pdf,.pdf,image/png,.png,image/jpeg,.jpg,.jpeg,image/webp,.webp" onChange={event => { setFile(event.target.files?.[0] || null); setDraft(null); setApplied(false); setConsent(false); }} />
     </label>
     <div className="extraction-or">OR PASTE EMAIL / SMS TEXT</div>
     <label className="audit-label">Settlement text
-      <textarea rows={3} maxLength={30000} value={sourceText} onChange={event => { setSourceText(event.target.value); setFile(null); setDraft(null); setApplied(false); }} placeholder="Paste the insurer's settlement email, SMS or statement text…" />
+      <textarea rows={3} maxLength={30000} value={sourceText} onChange={event => { setSourceText(event.target.value); setFile(null); setDraft(null); setApplied(false); setConsent(false); }} placeholder="Paste the insurer's settlement email, SMS or statement text…" />
     </label>
     {file && <p className="extraction-file"><FileUp size={13} />{file.name} · {(file.size / 1024).toFixed(0)} KB</p>}
-    <label className="extraction-consent"><input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} /><span>I consent to send this document's extracted text to the AI provider configured by the project operator. I have removed unnecessary personal details.</span></label>
+    {previewUrl && <img className="extraction-image-preview" src={previewUrl} alt="Selected settlement document preview for visual verification" />}
+    <label className="extraction-consent"><input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} /><span>I consent to send this PDF's extracted text or this image to the AI provider configured by the project operator. I have removed unnecessary personal details.</span></label>
     <button type="button" className="button button-secondary extraction-run" onClick={() => void extract()} disabled={busy || !consent}>
       <FileSearch size={15} />{busy ? 'Reading document…' : 'Extract settlement fields'}
     </button>
@@ -101,10 +107,10 @@ export default function SettlementDocumentExtractor({ claimId, onApply }: {
       <div className="extraction-result-heading"><strong>Extraction draft</strong><span>{draft.source_name} · {draft.document_type.replaceAll('_', ' ')}</span></div>
       <p className="extraction-warning">AI suggestions only. Check every value against the original document. ClaimFlow has not run the arithmetic yet.</p>
       <div className="extraction-evidence-list">
-        <EvidenceLine label="Garage invoice" {...draft.fields.garage_invoice} />
-        <EvidenceLine label="Surveyor assessment" {...draft.fields.assessed_amount} />
-        <EvidenceLine label="Actual payout" {...draft.fields.actual_payout} />
-        {draft.deductions.map((item, index) => <EvidenceLine key={index} label={`Deduction: ${item.type.replaceAll('_', ' ')}`} value={item.amount} page={item.page} evidence={item.evidence} verified={item.evidence_verified} />)}
+        <EvidenceLine label="Garage invoice" {...draft.fields.garage_invoice} visualSource={draft.source_verification_mode === 'visual_review'} />
+        <EvidenceLine label="Surveyor assessment" {...draft.fields.assessed_amount} visualSource={draft.source_verification_mode === 'visual_review'} />
+        <EvidenceLine label="Actual payout" {...draft.fields.actual_payout} visualSource={draft.source_verification_mode === 'visual_review'} />
+        {draft.deductions.map((item, index) => <EvidenceLine key={index} label={`Deduction: ${item.type.replaceAll('_', ' ')}`} value={item.amount} page={item.page} evidence={item.evidence} verified={item.evidence_verified} visualSource={draft.source_verification_mode === 'visual_review'} />)}
       </div>
       {!!draft.warnings.length && <ul className="extraction-warning-list">{draft.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>}
       <button type="button" className="button button-primary extraction-apply" onClick={apply}>
@@ -112,6 +118,6 @@ export default function SettlementDocumentExtractor({ claimId, onApply }: {
       </button>
       <p className="extraction-footer">Applying fills the review form only. It does not submit a claim or run the audit. You can edit every value before running the deterministic checks.</p>
     </div>}
-    <p className="extraction-footer">ClaimFlow does not save the uploaded PDF or pasted source. Scanned PDFs without selectable text are not supported by this MVP; paste the relevant text instead.</p>
+    <p className="extraction-footer">ClaimFlow does not save the uploaded PDF, image or pasted source. Scanned PDFs without selectable text are not supported by this MVP; upload a clear PNG/JPG/WebP image of the page instead. Image extracts cannot be source-matched locally, so compare every value with the preview before confirming.</p>
   </section>;
 }
