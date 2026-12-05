@@ -21,8 +21,8 @@ const statusLabels: Record<ClaimStatus, string> = {
 
 function formatDate(value: string) {
   const dateOnly = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(value);
-  const parsed = dateOnly
-    ? new Date(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3]))
+  const parsed = isDateOnly
+    ? new Date(dateOnlyParts[0], dateOnlyParts[1] - 1, dateOnlyParts[2])
     : new Date(value);
   return dateFormatter.format(parsed);
 }
@@ -63,7 +63,6 @@ function LoginScreen({ onLogin }: { onLogin: (email: string, password: string) =
   const [password, setPassword] = useState('Customer123!');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const idempotency = useRef<{ signature: string; key: string } | null>(null);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -171,6 +170,7 @@ function CreateClaimModal({ policies, onClose, onCreated }: {
   const [description, setDescription] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const idempotency = useRef<{ signature: string; key: string } | null>(null);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -312,7 +312,7 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
     pending: claims.filter(c => c.status === 'submitted' || c.status === 'under_review').length,
     approved: claims.filter(c => c.status === 'approved' || c.status === 'settled').length,
     settled: claims.filter(c => c.status === 'settled').reduce((sum, c) => sum + c.claim_amount, 0),
-  }), [claims]);
+  }), [claims, pagination.total]);
 
   const submitSearch = (event: FormEvent) => {
     event.preventDefault();
