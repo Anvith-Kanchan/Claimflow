@@ -34,7 +34,7 @@ OPENAI_API_KEY=
 OPENAI_MODEL=gpt-5.6
 ```
 
-Generate secrets on the host with a cryptographically secure generator, for example openssl rand -hex 32. Use different values for POSTGRES_PASSWORD, SECRET_KEY and JWT_SECRET_KEY. Never paste secrets into GitHub issues, screenshots, recordings or chat.
+Generate secrets on the host with a cryptographically secure generator, for example openssl rand -hex 32. Generate three separate values; use the first for POSTGRES_PASSWORD and separate values for the two application secrets. Use different values for POSTGRES_PASSWORD, SECRET_KEY and JWT_SECRET_KEY. Never paste secrets into GitHub issues, screenshots, recordings or chat.
 
 ## Start with HTTPS
 
