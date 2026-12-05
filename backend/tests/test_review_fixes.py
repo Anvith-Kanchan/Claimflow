@@ -1,0 +1,86 @@
+from datetime import date, timedelta
+
+import pytest
+
+from app import create_app
+from app.extensions import db
+from app.models import Claim, User
+
+
+def claim_payload(amount=12500):
+    return {
+        "policy_number": "POL-TEST-001",
+        "incident_date": (date.today() - timedelta(days=2)).isoformat(),
+        "claim_amount": amount,
+        "description": "A damaged side mirror needs replacement after an incident.",
+    }
+
+
+def test_claim_amount_rounding_to_zero_is_a_validation_error(client, customer_headers):
+    response = client.post("/api/claims", json=claim_payload("0.001"), headers=customer_headers)
+    assert response.status_code == 400
+    assert response.json["error"]["code"] == "validation_error"
+
+
+def test_role_is_rechecked_against_database_after_token_issuance(app, client, admin_headers, customer_headers):
+    created = client.post("/api/claims", json=claim_payload(), headers=customer_headers)
+    claim_id = created.json["item"]["id"]
+
+    with app.app_context():
+        admin = User.query.filter_by(email="admin@example.test").one()
+        admin.role = "customer"
+        db.session.commit()
+
+    response = client.patch(
+        f"/api/claims/{claim_id}/status",
+        json={"status": "under_review"},
+        headers=admin_headers,
+    )
+    assert response.status_code == 403
+
+
+def test_parent_claim_context_is_used_in_settlement_audit(client, customer_headers):
+    created = client.post("/api/claims", json=claim_payload(40000), headers=customer_headers)
+    claim_id = created.json["item"]["id"]
+    audit = client.post(
+        f"/api/claims/{claim_id}/settlement-audit",
+        json={
+            "garage_invoice": "42500",
+            "assessed_amount": "36400",
+            "actual_payout": "28900",
+            "deductions": [],
+            "policy_add_ons": [],
+        },
+        headers=customer_headers,
+    )
+
+    assert audit.status_code == 200
+    codes = {flag["code"] for flag in audit.json["item"]["flags"]}
+    assert "invoice_differs_from_claim_amount" in codes
+
+
+def test_production_app_refuses_missing_or_weak_secrets(monkeypatch):
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.delenv("SECRET_KEY", raising=False)
+    monkeypatch.delenv("JWT_SECRET_KEY", raising=False)
+
+    with pytest.raises(RuntimeError, match="Production startup requires"):
+        create_app()
+
+
+def test_status_transition_is_rejected_after_state_has_changed(client, customer_headers, admin_headers):
+    created = client.post("/api/claims", json=claim_payload(), headers=customer_headers)
+    claim_id = created.json["item"]["id"]
+
+    first = client.patch(
+        f"/api/claims/{claim_id}/status",
+        json={"status": "under_review"},
+        headers=admin_headers,
+    )
+    second = client.patch(
+        f"/api/claims/{claim_id}/status",
+        json={"status": "under_review"},
+        headers=admin_headers,
+    )
+    assert first.status_code == 200
+    assert second.status_code == 409
