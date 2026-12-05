@@ -182,3 +182,58 @@ def test_image_extraction_is_explicitly_marked_for_visual_review():
     assert draft["source_verification_mode"] == "visual_review"
     assert draft["fields"]["garage_invoice"]["evidence_verified"] is False
     assert any("Visually verify" in warning for warning in draft["warnings"])
+
+
+
+def test_image_upload_endpoint_passes_image_to_vision_and_marks_visual_review(
+    app, client, customer_headers, monkeypatch
+):
+    from io import BytesIO
+    from app import routes
+
+    app.config["OPENAI_API_KEY"] = "test-key"
+    captured = {}
+
+    def fake_extract(source_pages, source_name, api_key, model, *, source_image=None):
+        captured["source_pages"] = source_pages
+        captured["source_image"] = source_image
+        return {
+            "source_name": source_name,
+            "document_type": "garage_invoice",
+            "fields": {
+                "garage_invoice": {"value": "42500.00", "page": None, "evidence": "", "evidence_verified": False},
+                "assessed_amount": {"value": None, "page": None, "evidence": "", "evidence_verified": False},
+                "actual_payout": {"value": None, "page": None, "evidence": "", "evidence_verified": False},
+            },
+            "deductions": [],
+            "warnings": ["Image extraction requires a visual check."],
+            "requires_human_confirmation": True,
+            "source_is_not_saved": True,
+            "source_verification_mode": "visual_review",
+        }
+
+    monkeypatch.setattr(routes, "extract_with_openai", fake_extract)
+    created = client.post(
+        "/api/claims",
+        json={
+            "policy_number": "POL-TEST-001",
+            "incident_date": "2026-12-01",
+            "claim_amount": 42500,
+            "description": "The rear bumper was damaged during a parking incident.",
+        },
+        headers=customer_headers,
+    )
+    claim_id = created.json["item"]["id"]
+    png_bytes = b"\\x89PNG\\r\\n\\x1a\\nimage-bytes"
+    response = client.post(
+        f"/api/claims/{claim_id}/settlement-extraction",
+        data={"file": (BytesIO(png_bytes), "garage-invoice.png")},
+        content_type="multipart/form-data",
+        headers=customer_headers,
+    )
+
+    assert response.status_code == 200
+    assert captured["source_pages"] == []
+    assert captured["source_image"] == (png_bytes, "image/png")
+    assert response.json["item"]["source_verification_mode"] == "visual_review"
+    assert response.json["item"]["fields"]["garage_invoice"]["evidence_verified"] is False
