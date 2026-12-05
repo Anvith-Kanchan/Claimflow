@@ -103,9 +103,9 @@ def test_source_excerpt_builder_skips_empty_heading_passages():
     excerpts = _source_excerpts([{
         "page": 1,
         "text": (
-            "SECTION I — DEPRECIATION\\n"
-            "\\n"
-            "SECTION II — EXCLUSIONS\\n"
+            "SECTION I — DEPRECIATION\n"
+            "\n"
+            "SECTION II — EXCLUSIONS\n"
             "Flood damage is excluded from this policy."
         ),
     }])
@@ -133,11 +133,11 @@ def test_local_cross_encoder_reranks_context_in_complete_retrieval_response(monk
 
     result = retrieval.build_policy_clause_review(
         [{"page": 1, "text": (
-            "SECTION I — DEPRECIATION\\n"
-            "Depreciation applies to eligible replacement parts.\\n\\n"
-            "SECTION II — EXCLUSIONS\\n"
-            "Flood damage is excluded from this policy.\\n\\n"
-            "ENDORSEMENT OD-4\\n"
+            "SECTION I — DEPRECIATION\n"
+            "Depreciation applies to eligible replacement parts.\n\n"
+            "SECTION II — EXCLUSIONS\n"
+            "Flood damage is excluded from this policy.\n\n"
+            "ENDORSEMENT OD-4\n"
             "The waiver applies to eligible parts and remains subject to limits."
         )}],
         [{"type": "depreciation", "reason": "Depreciation on replacement parts"}],
