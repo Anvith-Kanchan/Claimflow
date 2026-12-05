@@ -391,6 +391,42 @@ def update_claim_status(claim_id: int):
         return error_response("invalid_transition", f"A claim cannot move from {claim.status} to {next_status}.", 409)
     if next_status == "rejected" and len(note) < 10:
         return error_response("validation_error", "A rejection reason of at least 10 characters is required.", 400)
+
+    if next_status == "settled":
+        settlement_review = payload.get("settlement_review")
+        if not isinstance(settlement_review, dict):
+            return error_response(
+                "settlement_review_required",
+                "Run a pre-settlement review before marking this claim as settled.",
+                409,
+            )
+        try:
+            review_result = build_settlement_audit(settlement_review, claim_context={
+                "claim_amount": claim.claim_amount,
+                "coverage_amount": claim.policy.coverage_amount,
+                "claim_status": claim.status,
+                "policy_number": claim.policy.policy_number,
+            })
+        except SettlementAuditError as exc:
+            return error_response("validation_error", str(exc), 400)
+
+        review_flags = [
+            flag for flag in review_result["flags"]
+            if flag["severity"] in {"review", "warning"}
+        ]
+        if review_flags:
+            acknowledged = payload.get("settlement_review_acknowledged") is True
+            if not acknowledged or len(note) < 20:
+                return jsonify({
+                    "error": {
+                        "code": "settlement_review_acknowledgement_required",
+                        "message": "The pre-settlement review has items requiring attention. Acknowledge the findings and record a reason of at least 20 characters to override them.",
+                    },
+                    "review_flags": review_flags,
+                }), 409
+        elif not note:
+            note = "Pre-settlement review completed: no review or warning flags were raised."
+
     if len(note) > 500:
         return error_response("validation_error", "Note must be 500 characters or fewer.", 400)
 
