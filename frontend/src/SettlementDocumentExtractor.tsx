@@ -3,6 +3,104 @@ import { AlertCircle, CheckCircle2, FileSearch, FileUp, Sparkles } from 'lucide-
 import { api, ApiError } from './api';
 import type { SettlementExtractionDraft } from './types';
 
+type SamplePacketId = 'zero-dep' | 'gap' | 'nil-payout';
+
+const samplePackets: Record<SamplePacketId, { title: string; text: string }> = {
+  'zero-dep': {
+    title: 'Zero-Dep depreciation dispute',
+    text: `FICTIONAL DEMO PACKET 01 — MOTOR OWN-DAMAGE SETTLEMENT
+All names, dates, values and document references below are invented for demonstration.
+
+DOCUMENT A — GARAGE TAX INVOICE
+Repairer: Sample Motor Works, Bengaluru
+Invoice No: SMW/2026/1184
+Claim No: CLM-DEMO-1001
+Vehicle: Sample private car
+Replacement parts and labour, taxes included
+Final garage invoice total: INR 42,500.00
+
+DOCUMENT B — SURVEYOR ASSESSMENT / SETTLEMENT WORKSHEET
+Claim No: CLM-DEMO-1001
+Admissible assessed loss before deductions: INR 36,400.00
+Deductions listed:
+Depreciation on replacement plastic parts: INR 5,200.00 — reference shown: Own Damage Section, depreciation schedule
+Compulsory deductible: INR 1,000.00 — reference shown: Policy deductible
+Consumables not admitted: INR 1,300.00 — no clause number printed
+Net recommended amount after listed deductions: INR 28,900.00
+
+DOCUMENT C — POLICY SCHEDULE EXTRACT
+Policy No: DEMO-MOTOR-2026-001
+Own-damage cover: Active
+Add-on schedule: Zero Depreciation Protection
+This sample wording is fictional. Check the actual policy schedule and endorsement before relying on an add-on.
+
+DOCUMENT D — INSURER SETTLEMENT ADVICE
+Claim No: CLM-DEMO-1001
+Amount transferred to policyholder: INR 28,900.00
+Settlement status: Paid
+`,
+  },
+  gap: {
+    title: 'Unexplained ₹1,900 payout gap',
+    text: `FICTIONAL DEMO PACKET 02 — MOTOR OWN-DAMAGE SETTLEMENT
+All names, dates, values and document references below are invented for demonstration.
+
+DOCUMENT A — GARAGE TAX INVOICE
+Repairer: Sample Auto Care, Bengaluru
+Invoice No: SAC/2026/204
+Claim No: CLM-DEMO-1002
+Final garage invoice total: INR 42,500.00
+
+DOCUMENT B — SURVEYOR ASSESSMENT
+Claim No: CLM-DEMO-1002
+Assessed admissible repair amount: INR 36,400.00
+Itemised deductions:
+Depreciation: INR 5,200.00 — clause reference not supplied
+Compulsory deductible: INR 1,000.00 — policy deductible
+Consumables adjustment: INR 1,300.00 — clause reference not supplied
+Total itemised deductions: INR 7,500.00
+Calculated amount after listed deductions: INR 28,900.00
+
+DOCUMENT C — POLICY SCHEDULE EXTRACT
+Policy No: DEMO-MOTOR-2026-002
+Comprehensive own-damage cover: Active
+No add-on is assumed in this sample. Verify the actual schedule.
+
+DOCUMENT D — INSURER PAYMENT ADVICE
+Claim No: CLM-DEMO-1002
+Net amount transferred: INR 27,000.00
+Payment advice does not itemise any additional adjustment.
+`,
+  },
+  'nil-payout': {
+    title: 'Unexplained nil payout',
+    text: `FICTIONAL DEMO PACKET 03 — MOTOR CLAIM WITH NIL PAYMENT
+All names, dates, values and document references below are invented for demonstration.
+
+DOCUMENT A — GARAGE TAX INVOICE
+Repairer: Sample Vehicle Repairs, Bengaluru
+Invoice No: SVR/2026/077
+Claim No: CLM-DEMO-1003
+Final garage invoice total: INR 118,000.00
+
+DOCUMENT B — SURVEYOR / LOSS ASSESSOR REPORT
+Claim No: CLM-DEMO-1003
+Assessed repair loss before policy deductions: INR 85,000.00
+The supplied excerpt does not include the full item-wise assessment.
+
+DOCUMENT C — POLICY SCHEDULE EXTRACT
+Policy No: DEMO-MOTOR-2026-003
+Private car comprehensive policy
+No add-on or exclusion is assumed by this fictional sample. The complete policy wording must be checked.
+
+DOCUMENT D — INSURER SETTLEMENT ADVICE
+Claim No: CLM-DEMO-1003
+Final amount payable: INR 0.00
+The short advice does not state whether this is a full repudiation, a nil settlement or a pending adjustment. Request the formal written decision and the surveyor report.
+`,
+  },
+};
+
 type AppliedDraft = {
   garage_invoice?: string;
   assessed_amount?: string;
@@ -28,6 +126,8 @@ export default function SettlementDocumentExtractor({ claimId, onApply }: {
   onApply: (draft: AppliedDraft) => void;
 }) {
   const [sourceText, setSourceText] = useState('');
+  const [sourceName, setSourceName] = useState('Pasted settlement email / SMS');
+  const [samplePacketId, setSamplePacketId] = useState<SamplePacketId>('gap');
   const [file, setFile] = useState<File | null>(null);
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -60,7 +160,7 @@ export default function SettlementDocumentExtractor({ claimId, onApply }: {
         form.append('file', file);
         payload = form;
       } else {
-        payload = { source_text: sourceText, source_name: 'Pasted settlement email / SMS' };
+        payload = { source_text: sourceText, source_name: sourceName };
       }
       const response = await api.extractSettlement(claimId, payload);
       setDraft(response.item);
@@ -89,12 +189,32 @@ export default function SettlementDocumentExtractor({ claimId, onApply }: {
       <div className="document-extraction-icon"><Sparkles size={17} /></div>
       <div><strong>AI document reader</strong><span>Extract a draft from a garage invoice or insurer settlement message.</span></div>
     </div>
+    <div className="extraction-sample-packet">
+      <div><strong>Try a fictional sample packet</strong><span>Each packet combines a garage bill, survey report, policy schedule extract and settlement advice.</span></div>
+      <div className="extraction-sample-packet-controls">
+        <select aria-label="Sample motor claim packet" value={samplePacketId} onChange={event => setSamplePacketId(event.target.value as SamplePacketId)}>
+          <option value="zero-dep">Zero-Dep depreciation dispute</option>
+          <option value="gap">Unexplained ₹1,900 payout gap</option>
+          <option value="nil-payout">Unexplained nil payout</option>
+        </select>
+        <button type="button" className="button button-secondary" onClick={() => {
+          const packet = samplePackets[samplePacketId];
+          setSourceText(packet.text);
+          setSourceName(packet.title + ' — fictional sample packet');
+          setFile(null);
+          setDraft(null);
+          setApplied(false);
+          setConsent(false);
+          setError('');
+        }}>Load sample packet</button>
+      </div>
+    </div>
     <label className="audit-label">Upload a PDF or image (PNG / JPG / WebP)
-      <input type="file" accept="application/pdf,.pdf,image/png,.png,image/jpeg,.jpg,.jpeg,image/webp,.webp" onChange={event => { setFile(event.target.files?.[0] || null); setDraft(null); setApplied(false); setConsent(false); }} />
+      <input type="file" accept="application/pdf,.pdf,image/png,.png,image/jpeg,.jpg,.jpeg,image/webp,.webp" onChange={event => { setFile(event.target.files?.[0] || null); setDraft(null); setApplied(false); setConsent(false); setSourceName(event.target.files?.[0]?.name || 'Uploaded settlement document'); }} />
     </label>
     <div className="extraction-or">OR PASTE EMAIL / SMS TEXT</div>
     <label className="audit-label">Settlement text
-      <textarea rows={3} maxLength={30000} value={sourceText} onChange={event => { setSourceText(event.target.value); setFile(null); setDraft(null); setApplied(false); setConsent(false); }} placeholder="Paste the insurer's settlement email, SMS or statement text…" />
+      <textarea rows={3} maxLength={30000} value={sourceText} onChange={event => { setSourceText(event.target.value); setFile(null); setDraft(null); setApplied(false); setConsent(false); setSourceName('Pasted insurer message'); }} placeholder="Paste the insurer's settlement email, SMS or statement text…" />
     </label>
     {file && <p className="extraction-file"><FileUp size={13} />{file.name} · {(file.size / 1024).toFixed(0)} KB</p>}
     {previewUrl && <img className="extraction-image-preview" src={previewUrl} alt="Selected settlement document preview for visual verification" />}
