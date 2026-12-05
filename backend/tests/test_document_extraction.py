@@ -141,7 +141,7 @@ def test_extraction_evidence_must_contain_the_extracted_amount():
 
     assert draft["fields"]["garage_invoice"]["value"] == "99999.00"
     assert draft["fields"]["garage_invoice"]["evidence_verified"] is False
-    assert draft["fields"]["garage_invoice"]["evidence"] == ""
+    assert draft["fields"]["garage_invoice"]["evidence"] == "Invoice total: ₹42,500.00"
 
 
 def test_extraction_schema_requires_all_fields_and_rejects_extra_properties():
@@ -151,3 +151,34 @@ def test_extraction_schema_requires_all_fields_and_rejects_extra_properties():
     assert set(fields["required"]) == {"garage_invoice", "assessed_amount", "actual_payout"}
     assert fields["additionalProperties"] is False
     assert EXTRACTION_SCHEMA["additionalProperties"] is False
+
+
+
+def test_image_signature_validation_accepts_png_and_rejects_mismatched_extensions():
+    import pytest
+    from app.document_extraction import DocumentExtractionError, read_image_mime
+
+    assert read_image_mime(b"\\x89PNG\\r\\n\\x1a\\nrest", "invoice.png") == "image/png"
+    assert read_image_mime(b"\\xff\\xd8\\xffrest", "invoice.jpg") == "image/jpeg"
+    assert read_image_mime(b"RIFF0000WEBPrest", "invoice.webp") == "image/webp"
+    with pytest.raises(DocumentExtractionError, match="does not match"):
+        read_image_mime(b"not a png", "invoice.png")
+
+
+def test_image_extraction_is_explicitly_marked_for_visual_review():
+    parsed = {
+        "document_type": "garage_invoice",
+        "fields": {
+            "garage_invoice": {"value": "42500", "page": 1, "evidence": "Total ₹42,500"},
+            "assessed_amount": {"value": None, "page": None, "evidence": ""},
+            "actual_payout": {"value": None, "page": None, "evidence": ""},
+        },
+        "deductions": [],
+        "warnings": [],
+    }
+
+    draft = build_extraction_draft(parsed, [], "invoice.jpg", visual_source=True)
+
+    assert draft["source_verification_mode"] == "visual_review"
+    assert draft["fields"]["garage_invoice"]["evidence_verified"] is False
+    assert any("Visually verify" in warning for warning in draft["warnings"])
