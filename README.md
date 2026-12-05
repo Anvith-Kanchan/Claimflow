@@ -477,7 +477,8 @@ This is a portfolio / buildathon MVP, not a live insurance platform. Deliberate 
 ├── docs/
 │   ├── api.md
 │   ├── architecture.md
-│   └── industry-problem.md
+│   ├── industry-problem.md
+│   └── demo-and-validation.md
 ├── docker-compose.yml
 └── README.md
 
