@@ -127,6 +127,17 @@ def build_settlement_audit(
         )
 
     context = claim_context or {}
+    claim_status = str(context.get("claim_status") or "").strip().lower()
+    if claim_status and claim_status != "settled":
+        readable_status = claim_status.replace("_", " ")
+        flags.append(_flag(
+            "claim_not_marked_settled", "info", "ClaimFlow does not mark this claim as settled",
+            f"The linked claim currently has status '{readable_status}'. This review checks only the entered figures; confirm whether the payout is provisional or the final settlement amount.",
+        ))
+        questions.append(
+            "Please confirm whether the payout amount supplied is provisional or the final settlement amount, and whether any further assessment or payment adjustment is pending."
+        )
+
     if context.get("claim_amount") is not None:
         original_claim_amount = Decimal(str(context["claim_amount"])).quantize(CENT)
         claim_invoice_difference = invoice - original_claim_amount
