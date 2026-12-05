@@ -14,11 +14,28 @@ from .extensions import db, jwt
 def create_app(test_config: dict | None = None) -> Flask:
     load_dotenv()
     app = Flask(__name__)
+    secret_key = os.getenv("SECRET_KEY")
+    jwt_secret_key = os.getenv("JWT_SECRET_KEY")
+    if os.getenv("APP_ENV", "development").lower() in {"production", "prod"}:
+        invalid = [
+            name for name, value in (
+                ("SECRET_KEY", secret_key),
+                ("JWT_SECRET_KEY", jwt_secret_key),
+            )
+            if not value or len(value) < 32 or value.startswith("replace-with-")
+        ]
+        if secret_key and jwt_secret_key and secret_key == jwt_secret_key:
+            invalid.append("JWT_SECRET_KEY (must differ from SECRET_KEY)")
+        if invalid:
+            raise RuntimeError(
+                "Production startup requires distinct, strong SECRET_KEY and JWT_SECRET_KEY values. "
+                f"Invalid settings: {', '.join(invalid)}."
+            )
     app.config.from_mapping(
-        SECRET_KEY=os.getenv("SECRET_KEY", "local-development-only-change-me"),
+        SECRET_KEY=secret_key or "local-development-only-change-me",
         SQLALCHEMY_DATABASE_URI=os.getenv("DATABASE_URL", "sqlite:///claimflow.db"),
         SQLALCHEMY_TRACK_MODIFICATIONS=False,
-        JWT_SECRET_KEY=os.getenv("JWT_SECRET_KEY", "local-jwt-secret-change-me"),
+        JWT_SECRET_KEY=jwt_secret_key or "local-jwt-secret-change-me",
         JWT_ACCESS_TOKEN_EXPIRES=timedelta(hours=8),
         JWT_TOKEN_LOCATION=["headers"],
         JSON_SORT_KEYS=False,
