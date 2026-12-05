@@ -195,7 +195,9 @@ def build_policy_clause_review(source_pages: list[dict[str, Any]], raw_deduction
         fused = _rrf_fuse([phrase_rank, _bm25_rank(excerpts, expanded_tokens)])
         candidates = []
         for doc_id, score in fused.items():
-            synonym_key = CATEGORY_SYNONYM_KEY[kind]\n            candidate_terms = tuple(dict.fromkeys(CATEGORY_TERMS[kind] + SYNONYMS.get(synonym_key, ())))\n            match = _candidate_matches(excerpts[doc_id], candidate_terms, query_tokens, expanded_tokens)
+            synonym_key = CATEGORY_SYNONYM_KEY[kind]
+            candidate_terms = tuple(dict.fromkeys(CATEGORY_TERMS[kind] + SYNONYMS.get(synonym_key, ())))
+            match = _candidate_matches(excerpts[doc_id], candidate_terms, query_tokens, expanded_tokens)
             if match is not None:
                 match["_rrf"], match["_phrase_rank"] = score, match["_phrase_rank"]
                 candidates.append(match)
