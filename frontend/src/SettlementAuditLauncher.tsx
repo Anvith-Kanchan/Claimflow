@@ -5,7 +5,7 @@ import {
   Info, Plus, ShieldCheck, Trash2, TriangleAlert, X,
 } from 'lucide-react';
 import { api, ApiError } from './api';
-import type { Claim, SettlementAuditInput, SettlementAuditResult } from './types';
+import type { Claim, SettlementAuditInput, SettlementAuditResult, SavedSettlementAudit } from './types';
 import './settlement.css';
 import EscalationPack from './EscalationPack';
 import SettlementDocumentExtractor from './SettlementDocumentExtractor';
@@ -104,6 +104,11 @@ export default function SettlementAuditLauncher({ initialClaim, embedded = false
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
+  const [savedAudits, setSavedAudits] = useState<SavedSettlementAudit[]>([]);
+  const [auditHistoryLoading, setAuditHistoryLoading] = useState(false);
+  const [auditHistoryError, setAuditHistoryError] = useState('');
+  const [savingAudit, setSavingAudit] = useState(false);
+  const [deletingAuditId, setDeletingAuditId] = useState<number | null>(null);
   const listedClaim = useMemo(() => claims.find(claim => String(claim.id) === claimId), [claims, claimId]);
   const selectedClaim = initialClaim ?? listedClaim;
 
@@ -127,6 +132,23 @@ export default function SettlementAuditLauncher({ initialClaim, embedded = false
     if (initialClaim) return;
     if (!claimId && claims[0]) setClaimId(String(claims[0].id));
   }, [claims, claimId, initialClaim]);
+
+  const selectedClaimId = selectedClaim?.id;
+
+  useEffect(() => {
+    if (!open || !selectedClaimId) return;
+    let active = true;
+    setAuditHistoryLoading(true);
+    setAuditHistoryError('');
+    api.settlementAudits(selectedClaimId).then(response => {
+      if (active) setSavedAudits(response.items);
+    }).catch(err => {
+      if (active) setAuditHistoryError(err instanceof Error ? err.message : 'Saved reviews could not be loaded.');
+    }).finally(() => {
+      if (active) setAuditHistoryLoading(false);
+    });
+    return () => { active = false; };
+  }, [open, selectedClaimId, result]);
 
   const buildPayload = (): SettlementAuditInput => ({
     garage_invoice: invoice,
@@ -218,10 +240,59 @@ export default function SettlementAuditLauncher({ initialClaim, embedded = false
     if (draft.garage_invoice) setInvoice(draft.garage_invoice);
     if (draft.assessed_amount) setAssessed(draft.assessed_amount);
     if (draft.actual_payout) setPayout(draft.actual_payout);
-    if (draft.garage_invoice || draft.assessed_amount || draft.actual_payout) setDeductions(
-      draft.deductions.map((item, index) => ({ id: index + 1, ...item })),
-    );
+    setDeductions(draft.deductions.map((item, index) => ({ id: index + 1, ...item })));
     setResult(null);
+  };
+
+  const saveCurrentAudit = async () => {
+    if (!selectedClaim || !result) return;
+    setSavingAudit(true);
+    setAuditHistoryError('');
+    try {
+      const response = await api.saveSettlementAudit(selectedClaim.id, buildPayload());
+      setSavedAudits(current => [response.item, ...current.filter(item => item.id !== response.item.id)].slice(0, 20));
+    } catch (err) {
+      setAuditHistoryError(err instanceof Error ? err.message : 'The review could not be saved.');
+    } finally {
+      setSavingAudit(false);
+    }
+  };
+
+  const restoreSavedAudit = (record: SavedSettlementAudit) => {
+    const input = record.input;
+    const motor = input.motor_rule_checks;
+    setInvoice(String(input.garage_invoice));
+    setAssessed(String(input.assessed_amount));
+    setPayout(String(input.actual_payout));
+    setDeductions(input.deductions.map((item, index) => ({ id: index + 1, ...item })));
+    setZeroDep(input.policy_add_ons.includes('zero_depreciation'));
+    setConsumablesCover(input.policy_add_ons.includes('consumables_cover'));
+    setEngineProtect(input.policy_add_ons.includes('engine_protect'));
+    setPartScheduleConfirmed(Boolean(motor?.policy_uses_common_part_depreciation_schedule));
+    const savedPart = motor?.part_replacements?.[0];
+    setPartCategory(savedPart?.category || 'rubber_plastic_tyres_batteries_airbags');
+    setPartAmount(savedPart ? String(savedPart.part_amount) : '');
+    setPartDepreciation(savedPart ? String(savedPart.depreciation_applied) : '');
+    setCtlThresholdConfirmed(Boolean(motor?.ctl?.policy_uses_75_percent_test));
+    setIdv(motor?.ctl?.idv === undefined ? '' : String(motor.ctl.idv));
+    setRepairRetrievalCost(motor?.ctl?.repair_retrieval_cost_before_tax === undefined ? '' : String(motor.ctl.repair_retrieval_cost_before_tax));
+    setReturnToInvoiceAddon(Boolean(motor?.return_to_invoice_addon));
+    setResult(record.result);
+    setCopied(false);
+  };
+
+  const deleteSavedAudit = async (auditId: number) => {
+    if (!selectedClaim) return;
+    setDeletingAuditId(auditId);
+    setAuditHistoryError('');
+    try {
+      await api.deleteSettlementAudit(selectedClaim.id, auditId);
+      setSavedAudits(current => current.filter(item => item.id !== auditId));
+    } catch (err) {
+      setAuditHistoryError(err instanceof Error ? err.message : 'The saved review could not be deleted.');
+    } finally {
+      setDeletingAuditId(null);
+    }
   };
 
   const copyRequest = async () => {
@@ -349,10 +420,27 @@ export default function SettlementAuditLauncher({ initialClaim, embedded = false
           </div>
           <div className="audit-flags-heading"><strong>What deserves a closer look?</strong><span>{result.flags.length} check{result.flags.length === 1 ? '' : 's'}</span></div>
           <div className="audit-flag-list">{result.flags.map(flag => <article className={`audit-flag audit-flag-${flag.severity}`} key={flag.code}><div className="audit-flag-icon"><SeverityIcon severity={flag.severity} /></div><div><strong>{flag.title}</strong><p>{flag.detail}</p></div></article>)}</div>
-          <div className="audit-questions"><div><strong>Questions to send the insurer</strong><span>Generated from the figures and add-ons you entered.</span></div>{result.questions_to_ask.length ? <ol>{result.questions_to_ask.map(question => <li key={question}>{question}</li>)}</ol> : <p>No specific follow-up question was generated from these inputs. Keep the itemised settlement statement with your records.</p>}<button type="button" className="button button-secondary audit-copy-button" onClick={copyRequest}><ClipboardCopy size={15} />{copied ? 'Copied request' : 'Copy explanation request'}</button><EscalationPack claimNumber={selectedClaim?.claim_number || ''} policyNumber={selectedClaim?.policy_number || ''} result={result} /></div>
+          <div className="audit-questions"><div><strong>Questions to send the insurer</strong><span>Generated from the figures and add-ons you entered.</span></div>{result.questions_to_ask.length ? <ol>{result.questions_to_ask.map(question => <li key={question}>{question}</li>)}</ol> : <p>No specific follow-up question was generated from these inputs. Keep the itemised settlement statement with your records.</p>}<button type="button" className="button button-secondary audit-copy-button" onClick={copyRequest}><ClipboardCopy size={15} />{copied ? 'Copied request' : 'Copy explanation request'}</button><EscalationPack claimNumber={selectedClaim?.claim_number || ''} policyNumber={selectedClaim?.policy_number || ''} result={result} /><button type="button" className="button button-primary audit-save-button" onClick={() => void saveCurrentAudit()} disabled={savingAudit || !selectedClaim}>{savingAudit ? 'Saving review…' : 'Save this review to claim history'}</button></div>
         </>}
       </aside>
     </div>
+    {selectedClaim && <section className="audit-saved-history">
+      <div className="audit-saved-history-heading">
+        <div><strong>Saved review history</strong><span>Only confirmed figures and review outputs are retained. Source PDFs and pasted emails are not saved.</span></div>
+        <span>{auditHistoryLoading ? 'Loading…' : `${savedAudits.length} saved`}</span>
+      </div>
+      {auditHistoryError && <div className="audit-error"><AlertCircle size={15} />{auditHistoryError}</div>}
+      {!auditHistoryLoading && !savedAudits.length && <p className="audit-history-empty">No saved reviews yet. Save a completed review to keep an audit snapshot with this claim.</p>}
+      {!!savedAudits.length && <div className="audit-saved-history-list">
+        {savedAudits.map(record => <article key={record.id} className="audit-saved-history-item">
+          <div><strong>{currency.format(numberValue(record.result.totals.actual_payout))} actual payout</strong><span>{new Date(record.created_at).toLocaleString('en-IN')} · saved by {record.actor} · {record.result.flags.length} checks</span></div>
+          <div className="audit-history-actions">
+            <button type="button" className="button button-secondary" onClick={() => restoreSavedAudit(record)}>Open</button>
+            <button type="button" className="audit-history-delete" disabled={deletingAuditId === record.id} onClick={() => void deleteSavedAudit(record.id)}>{deletingAuditId === record.id ? 'Deleting…' : 'Delete'}</button>
+          </div>
+        </article>)}
+      </div>}
+    </section>}
 
     <div className="audit-principle"><ShieldCheck size={18} /><div><strong>What this tool does—and does not do</strong><p>It checks the arithmetic and consistency of the figures you enter. It does not read your actual policy PDF yet, decide whether a claim is payable, or establish that a deduction is unlawful. Always verify flags against your policy schedule, add-on wording and surveyor report.</p></div></div>
   </section>}
