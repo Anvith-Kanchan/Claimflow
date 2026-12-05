@@ -116,3 +116,9 @@ Example body:
 ```
 
 The endpoint is read-only: it does not change claim status or persist submitted settlement figures. It returns deterministic arithmetic checks, review flags and neutral questions. Add-ons are user-reported and must be checked against the policy schedule and wording. A flag is not a coverage decision or a finding of insurer wrongdoing.
+
+Supported deduction types are `depreciation`, `compulsory_deductible`, `voluntary_deductible`, `consumables`, `betterment`, `salvage`, `gst_tax_adjustment`, `idv_pro_rata`, `labour_painting_rate_cap` and `other`. Supported user-reported add-ons are `zero_depreciation`, `consumables_cover` and `engine_protect`.
+
+The audit also compares the invoice with the parent claim amount and the policy amount recorded in ClaimFlow. Those are context checks, not a coverage calculation: the original claim amount may be an estimate, and the policy amount may not be the applicable limit for every repair line. When deductions exceed the assessment, the engine reports an excess-deduction warning and caps the calculated payout at zero rather than rejecting the audit. A zero payout triggers a request for the formal decision and surveyor report; it does not assume the claim was repudiated. A claim not yet marked settled is identified as possibly provisional.
+
+For a salvage line, the user is prompted to request the basis and confirm salvage handling. IRDAI's applicable motor-claims guidance on partial-loss retail claims should be read with the actual circumstances and policy terms. GST/tax, IDV/pro-rata and labour/painting categories generate requests for the item-wise calculation and exact clause; the engine does not decide whether those adjustments are legally or contractually correct.
