@@ -2,15 +2,15 @@
 
 **An evidence-first motor-claim settlement transparency tool built with React, TypeScript and Flask.**
 
-ClaimFlow is evolving from a basic claim tracker into **ClaimFlow Lens**. It helps a policyholder compare a garage invoice, surveyor assessment, itemised deductions and actual insurer payout, then surfaces arithmetic gaps and missing explanations to verify against the policy wording. The original claim workflow remains so every review is attached to an authenticated demo claim.
+**ClaimFlow Lens** is an evidence-first motor-claim settlement review for policyholders. It compares the garage invoice, surveyor assessment, itemised deductions and actual insurer payout, then surfaces arithmetic gaps and missing explanations to verify against the policy wording. The surrounding claim workflow keeps every review attached to an authenticated claim.
 
 > **Portfolio/demo project.** ClaimFlow is fictional and is not affiliated with ACKO or any insurer. Do not enter real personal, policy or financial information. The seeded accounts and passwords are public demo credentials, not production credentials.
 
 ## ClaimFlow Lens: make every rupee explainable
 
-The differentiated workflow is not another claim tracker. It is a read-only settlement review that checks (1) the invoice-to-assessment gap, (2) whether listed deductions reconcile with the assessment-to-payout gap, (3) deductions without an explanation or policy-clause reference, and (4) user-reported add-on/deduction combinations that should be checked against the actual policy wording. It generates neutral, copyable questions for the insurer.
+ClaimFlow Lens is the hero workflow: upload a garage invoice / settlement PDF or image, or paste an insurer email, inspect AI-extracted source quotes, confirm the draft and run deterministic settlement checks. Three fictional one-click sample cases are available for demos and immediately run the deterministic audit without typing. The AI reader also includes three fictional text document packets (garage invoice, survey assessment, policy schedule and settlement advice) for upload-to-audit demonstrations. Results include a rupee flow, policy-dependent review flags, a neutral insurer clarification, an escalation pack and an optional saved snapshot.
 
-**Important limits:** this MVP uses figures and add-ons entered by the user. It does not read policy PDFs, determine coverage, prove insurer wrongdoing or establish that a deduction is unlawful. It highlights nil payouts, deductions above the assessment, claim/invoice differences, and missing item-wise explanations, but a zero payout is not automatically a repudiation. Audits are currently stateless and are not retained after the request. A flag means “verify and ask for evidence”, not “the insurer is wrong”. See [`docs/industry-problem.md`](docs/industry-problem.md) for the public evidence behind the pivot and its roadmap.
+**Important limits:** extraction reads selectable-text PDFs plus PNG/JPG/WebP images; scanned-image PDFs must be uploaded as page images. Image quotes cannot be locally matched to a text layer, so the user must visually verify every value. Policy-clause verification is not included. AI values remain drafts and are applied only after human confirmation. Saved audit snapshots are opt-in and store figures / outputs—not original PDFs or pasted source text. The optional 50% / 30% / nil part-depreciation schedule and 75% IDV TL/CTL check are enabled only after the user confirms that their specific policy wording uses those rules. RTI wording varies; ClaimFlow does not calculate an entitlement or decide coverage. A flag means “verify and ask for evidence”, not “the insurer is wrong”. See [`docs/industry-problem.md`](docs/industry-problem.md) for the public evidence behind the pivot and its roadmap.
 ## What it includes
 
 - Customer and administrator demo experiences.
@@ -112,6 +112,17 @@ npm run dev
 
 Open `http://localhost:5173`. Vite proxies `/api` requests to the local Flask API.
 
+### Optional AI document extraction
+
+To enable the document reader, add an OpenAI API key to `backend/.env`:
+
+```dotenv
+OPENAI_API_KEY=your-backend-only-api-key
+OPENAI_MODEL=gpt-5.6
+```
+
+For local development, this belongs in `backend/.env`. For Docker Compose, put the same variables in the repository-root `.env` file because Compose reads that file for environment substitution. Restart the Flask API after changing the environment file. Keep the key on the backend; never put it in Vite / frontend environment variables. The reader accepts selectable-text PDFs (up to 4 MB and 10 pages), PNG/JPG/WebP images (up to 4 MB), or pasted insurer email/SMS text. Scanned PDFs without selectable text are not supported; upload a clear image of a page instead. Image values are marked for visual verification because there is no local text layer for quote matching. The source is sent to the configured AI provider for extraction, but ClaimFlow does not save the uploaded source. Responses API response-object storage is disabled with `store=False`; the provider's applicable service terms and abuse-monitoring controls still apply. Redact unnecessary personal details first. Each extracted figure is a proposal, not evidence of correctness: text-source quotes are matched against the supplied text, image suggestions must be visually checked, and the user must confirm the draft before running the arithmetic engine. Manual entry and fictional demo scenarios work without an API key.
+
 ### Demo accounts
 
 | Role | Email | Password |
@@ -120,6 +131,8 @@ Open `http://localhost:5173`. Vite proxies `/api` requests to the local Flask AP
 | Admin | `admin@claimflow.demo` | `Admin123!` |
 
 Sample policy: `POL-2026-001` with a ₹5,00,000 coverage limit.
+
+The demo seeds three fictional claims. `CLM-DEMO-1003` is already approved so the admin can open it and demonstrate the pre-settlement guardrail without first changing statuses. All seeded values are fictional.
 
 The seed command is idempotent: it creates missing demo records without resetting existing data.
 
@@ -134,6 +147,16 @@ docker compose up --build
 Open `http://localhost:8080`. Compose starts PostgreSQL, runs a one-shot `seed` service, then starts the API and Nginx frontend. Seeding is separate from API startup so scaling API containers does not run the demo seed concurrently.
 
 For a production-like deployment, set `APP_ENV=production` and strong, distinct values (at least 32 characters) for `SECRET_KEY`, `JWT_SECRET_KEY` and `POSTGRES_PASSWORD` in a root `.env` file. The API refuses to start in production mode if either signing secret is missing, weak or identical. Never reuse the local Compose defaults in a public deployment.
+
+## Saved reviews and policy-specific checks
+
+After reviewing the arithmetic, the user can explicitly save a snapshot against the claim. The snapshot includes the entered amounts, deduction descriptions, enabled rule checks and deterministic result; the original uploaded PDF / pasted source is not stored. Users can reopen or delete snapshots. The local seed command runs `db.create_all()`, which creates the additional snapshot table in an existing local database; a production deployment should use a managed migration before release.
+
+The optional part-depreciation check compares one entered replacement-part value and depreciation amount with the referenced 50% (specified rubber / nylon / plastic, tyres / tubes, batteries and airbags), 30% (fibre-glass) and nil (glass) rates. It is available only after the user confirms their own policy wording uses that schedule and is suppressed when Zero Depreciation is selected. The optional 75% TL/CTL check compares entered repair + retrieval estimate before taxes with the policy-schedule IDV only after the user confirms that this product uses that threshold. IRDAI's 2024 General Insurance Master Circular requires insurers to set and publish their own TL/CTL criteria, so 75% is not assumed to be universal. RTI prompts for endorsement review but never estimates an RTI payment.
+
+## Grievance preparation
+
+The escalation pack prepares a clarification for the insurer's Grievance Redressal Officer (GRO), links to IRDAI Bima Bharosa, and summarises the Insurance Ombudsman prerequisites. The current user journey is preparation only: ClaimFlow does not file a complaint, decide legal eligibility or replace checking the latest official process. Review the official sources linked inside the pack before submitting.
 
 ## Run tests
 
@@ -187,6 +210,8 @@ The API owns the transition rules. A customer cannot approve their own claim. A 
 | `GET` | `/api/claims/{id}` | Owner/Admin | Get claim details |
 | `GET` | `/api/claims/{id}/history` | Owner/Admin | Get the activity trail |
 | `POST` | `/api/claims/{id}/settlement-audit` | Owner/Admin | Reconcile settlement figures and surface evidence questions |
+| `POST` | `/api/claims/{id}/settlement-extraction` | Owner/Admin | Extract a candidate draft from PDF / image / pasted text (AI key required) |
+| `POST` / `GET` / `DELETE` | `/api/claims/{id}/settlement-audits` | Owner/Admin | Explicitly save, list or delete audit snapshots |
 | `PATCH` | `/api/claims/{id}/status` | Admin | Apply an allowed status transition |
 
 Full request and response details are in [`docs/api.md`](docs/api.md).

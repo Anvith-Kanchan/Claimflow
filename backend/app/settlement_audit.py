@@ -25,6 +25,18 @@ ALLOWED_DEDUCTIONS = {
     "other",
 }
 ALLOWED_ADDONS = {"zero_depreciation", "consumables_cover", "engine_protect"}
+PART_DEPRECIATION_RATES = {
+    "rubber_plastic_tyres_batteries_airbags": Decimal("0.50"),
+    "fibreglass": Decimal("0.30"),
+    "glass": Decimal("0.00"),
+}
+PART_DEPRECIATION_LABELS = {
+    "rubber_plastic_tyres_batteries_airbags": "Rubber / nylon / plastic, tyres / tubes, batteries or airbags",
+    "fibreglass": "Fibre-glass component",
+    "glass": "Glass part",
+}
+CTL_THRESHOLD = Decimal("0.75")
+
 DEDUCTION_LABELS = {
     "depreciation": "Depreciation",
     "compulsory_deductible": "Compulsory deductible",
@@ -106,6 +118,78 @@ def build_settlement_audit(
     if any(item not in ALLOWED_ADDONS for item in addons):
         raise SettlementAuditError("One or more policy add-ons are unsupported.")
 
+    raw_motor_checks = payload.get("motor_rule_checks", {})
+    if not isinstance(raw_motor_checks, dict):
+        raise SettlementAuditError("motor_rule_checks must be an object.")
+
+    raw_part_lines = raw_motor_checks.get("part_replacements", [])
+    if not isinstance(raw_part_lines, list) or len(raw_part_lines) > 20:
+        raise SettlementAuditError("part_replacements must be a list containing at most 20 items.")
+
+    part_schedule_confirmed = raw_motor_checks.get("policy_uses_common_part_depreciation_schedule") is True
+    rti_addon = raw_motor_checks.get("return_to_invoice_addon") is True
+    part_depreciation_checks: list[dict[str, str]] = []
+    part_flags: list[dict[str, str]] = []
+    part_questions: list[str] = []
+    part_schedule_active = part_schedule_confirmed and "zero_depreciation" not in addons
+
+    for index, item in enumerate(raw_part_lines, start=1):
+        if not isinstance(item, dict):
+            raise SettlementAuditError(f"Replacement part {index} must be an object.")
+        category = str(item.get("category", "")).strip().lower()
+        if category not in PART_DEPRECIATION_RATES:
+            raise SettlementAuditError(f"Replacement part {index} has an unsupported category.")
+        part_amount = _amount(item.get("part_amount"), f"part_replacements[{index - 1}].part_amount", allow_zero=False)
+        depreciation_applied = _amount(
+            item.get("depreciation_applied"),
+            f"part_replacements[{index - 1}].depreciation_applied",
+        )
+        part_depreciation_checks.append({
+            "category": category,
+            "label": PART_DEPRECIATION_LABELS[category],
+            "part_amount": _money(part_amount),
+            "reference_rate": str(PART_DEPRECIATION_RATES[category] * 100),
+            "depreciation_applied": _money(depreciation_applied),
+            "policy_schedule_confirmed": str(part_schedule_confirmed).lower(),
+        })
+        if not part_schedule_active:
+            continue
+        reference_rate = PART_DEPRECIATION_RATES[category]
+        reference_amount = (part_amount * reference_rate).quantize(CENT, rounding=ROUND_HALF_UP)
+        if depreciation_applied > reference_amount + CENT:
+            part_flags.append(_flag(
+                f"part_depreciation_above_reference_{index}", "review",
+                "A part depreciation line exceeds the confirmed reference schedule",
+                f"For {PART_DEPRECIATION_LABELS[category].lower()}, the entered part value is ₹{_money(part_amount)} and the reference rate you confirmed is {reference_rate * 100}%. The reference amount is ₹{_money(reference_amount)}, while the entered deduction is ₹{_money(depreciation_applied)}. Verify part classification, basis, policy wording, applicable taxes and any endorsement before drawing a conclusion.",
+            ))
+            part_questions.append(
+                f"For {PART_DEPRECIATION_LABELS[category].lower()}, please show the part value, depreciation basis, applied rate and exact policy wording supporting the ₹{_money(depreciation_applied)} deduction."
+            )
+
+    ctl_checks = raw_motor_checks.get("ctl", {})
+    if not isinstance(ctl_checks, dict):
+        raise SettlementAuditError("motor_rule_checks.ctl must be an object.")
+    ctl_uses_75_percent = ctl_checks.get("policy_uses_75_percent_test") is True
+    ctl_review: dict[str, Any] = {"policy_uses_75_percent_test": ctl_uses_75_percent, "threshold_exceeded": None}
+    ctl_threshold_exceeded = False
+    if ctl_uses_75_percent:
+        idv = _amount(ctl_checks.get("idv"), "motor_rule_checks.ctl.idv", allow_zero=False)
+        repair_cost = _amount(
+            ctl_checks.get("repair_retrieval_cost_before_tax"),
+            "motor_rule_checks.ctl.repair_retrieval_cost_before_tax",
+        )
+        threshold_amount = (idv * CTL_THRESHOLD).quantize(CENT, rounding=ROUND_HALF_UP)
+        ctl_threshold_exceeded = repair_cost > threshold_amount
+        ctl_review.update({
+            "idv": _money(idv),
+            "repair_retrieval_cost_before_tax": _money(repair_cost),
+            "reference_threshold_percent": "75",
+            "reference_threshold_amount": _money(threshold_amount),
+            "threshold_exceeded": ctl_threshold_exceeded,
+        })
+    elif ctl_checks.get("idv") not in (None, "") or ctl_checks.get("repair_retrieval_cost_before_tax") not in (None, ""):
+        raise SettlementAuditError("Confirm that your policy uses the 75% TL/CTL test before entering IDV and repair/retrieval amounts.")
+
     assessment_gap = invoice - assessed
     settlement_gap = assessed - payout
     raw_calculated_payout = assessed - deduction_total
@@ -116,6 +200,55 @@ def build_settlement_audit(
 
     flags: list[dict[str, str]] = []
     questions: list[str] = []
+    flags.extend(part_flags)
+    questions.extend(part_questions)
+
+    if raw_part_lines and not part_schedule_confirmed:
+        flags.append(_flag(
+            "part_depreciation_schedule_not_confirmed", "info",
+            "Part depreciation schedule not confirmed",
+            "Part depreciation figures were entered, but the applicable policy schedule was not confirmed. ClaimFlow has not compared them with the common 50% / 30% / nil reference rates.",
+        ))
+
+    if part_schedule_confirmed and "zero_depreciation" in addons and raw_part_lines:
+        flags.append(_flag(
+            "zero_dep_part_schedule_needs_endorsement_review", "info",
+            "Zero Depreciation may change the part schedule check",
+            "You selected Zero Depreciation and confirmed a common part-depreciation schedule. The exact endorsement may delete depreciation for covered parts but may exclude items such as tyres or batteries and may have other terms. Review the endorsement rather than applying the base schedule automatically.",
+        ))
+
+    if ctl_uses_75_percent:
+        if ctl_threshold_exceeded:
+            flags.append(_flag(
+                "possible_ctl_threshold_exceeded", "review",
+                "Repair / retrieval cost exceeds the confirmed 75% IDV reference",
+                f"The repair / retrieval cost entered before taxes is ₹{_money(repair_cost)}, above 75% of the IDV you entered (₹{_money(threshold_amount)}). This is a potential TL/CTL indicator only because you confirmed that your policy uses this threshold. The insurer's published criteria, assessment and policy terms determine classification.",
+            ))
+            questions.append(
+                "The repair / retrieval cost appears to exceed 75% of the IDV entered. Please confirm the insurer's published TL/CTL criteria for this product, the cost components included (excluding taxes where the policy says so), and the surveyor's recommendation."
+            )
+        else:
+            flags.append(_flag(
+                "ctl_threshold_not_exceeded", "info",
+                "The confirmed 75% IDV reference has not been crossed",
+                f"The repair / retrieval cost entered is ₹{_money(repair_cost)}, which does not exceed 75% of the IDV entered (₹{_money(threshold_amount)}). This does not rule out TL/CTL under a different product criterion or other policy terms.",
+            ))
+    elif rti_addon:
+        flags.append(_flag(
+            "rti_event_not_assessed", "info",
+            "Return to Invoice eligibility has not been assessed",
+            "Return to Invoice endorsements commonly refer to a Total Loss or Constructive Total Loss event. ClaimFlow needs your product's TL/CTL criterion and IDV / repair data before it can even check for a potential trigger.",
+        ))
+
+    if rti_addon and ctl_uses_75_percent and ctl_threshold_exceeded:
+        flags.append(_flag(
+            "return_to_invoice_addon_review", "review",
+            "Return to Invoice wording may be relevant",
+            "You confirmed an RTI add-on and entered repair / retrieval costs above the 75% threshold in your policy. Verify that the insurer has accepted the TL/CTL classification and check the scheduled invoice value, eligible charges, exclusions and settlement formula in the exact RTI endorsement. ClaimFlow does not calculate an RTI benefit.",
+        ))
+        questions.append(
+            "Our schedule indicates Return to Invoice. If this loss qualifies as TL/CTL under the applicable product, please explain how the RTI endorsement's invoice value, included charges, exclusions and settlement formula have been applied."
+        )
 
     if excess_deductions > CENT:
         flags.append(_flag(
@@ -275,6 +408,13 @@ def build_settlement_audit(
         ))
 
     return {
+        "motor_rule_checks": {
+            "part_schedule_confirmed": part_schedule_confirmed,
+            "part_schedule_active": part_schedule_active,
+            "part_depreciation": part_depreciation_checks,
+            "ctl": ctl_review,
+            "return_to_invoice_addon": rti_addon,
+        },
         "totals": {
             "garage_invoice": _money(invoice),
             "surveyor_assessed": _money(assessed),

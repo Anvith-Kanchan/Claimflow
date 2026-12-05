@@ -57,6 +57,20 @@ export interface SettlementAuditInput {
   actual_payout: string | number;
   deductions: SettlementAuditDeductionInput[];
   policy_add_ons: string[];
+  motor_rule_checks?: {
+    policy_uses_common_part_depreciation_schedule: boolean;
+    part_replacements: Array<{
+      category: string;
+      part_amount: string | number;
+      depreciation_applied: string | number;
+    }>;
+    ctl: {
+      policy_uses_75_percent_test: boolean;
+      idv?: string | number;
+      repair_retrieval_cost_before_tax?: string | number;
+    };
+    return_to_invoice_addon: boolean;
+  };
 }
 
 export interface SettlementAuditFlag {
@@ -67,6 +81,20 @@ export interface SettlementAuditFlag {
 }
 
 export interface SettlementAuditResult {
+  motor_rule_checks?: {
+    part_schedule_confirmed: boolean;
+    part_schedule_active: boolean;
+    part_depreciation: Array<{ category: string; label: string; part_amount: string; reference_rate: string; depreciation_applied: string; policy_schedule_confirmed: string }>;
+    ctl: {
+      policy_uses_75_percent_test: boolean;
+      idv?: string;
+      repair_retrieval_cost_before_tax?: string;
+      reference_threshold_percent?: string;
+      reference_threshold_amount?: string;
+      threshold_exceeded: boolean | null;
+    };
+    return_to_invoice_addon: boolean;
+  };
   totals: {
     garage_invoice: string;
     surveyor_assessed: string;
@@ -83,4 +111,47 @@ export interface SettlementAuditResult {
   flags: SettlementAuditFlag[];
   questions_to_ask: string[];
   disclaimer: string;
+}
+
+ 
+export interface ExtractedSettlementField {
+  value: string | null;
+  page: number | null;
+  evidence: string;
+  evidence_verified: boolean;
+}
+
+export interface ExtractedSettlementDeduction {
+  type: string;
+  amount: string;
+  reason: string;
+  policy_clause: string;
+  page: number | null;
+  evidence: string;
+  evidence_verified: boolean;
+}
+
+export interface SettlementExtractionDraft {
+  source_name: string;
+  document_type: string;
+  fields: {
+    garage_invoice: ExtractedSettlementField;
+    assessed_amount: ExtractedSettlementField;
+    actual_payout: ExtractedSettlementField;
+  };
+  deductions: ExtractedSettlementDeduction[];
+  warnings: string[];
+  requires_human_confirmation: true;
+  source_is_not_saved: true;
+  source_verification_mode: 'text_match' | 'visual_review';
+}
+
+ 
+export interface SavedSettlementAudit {
+  id: number;
+  claim_id: number;
+  actor: string;
+  input: SettlementAuditInput;
+  result: SettlementAuditResult;
+  created_at: string;
 }

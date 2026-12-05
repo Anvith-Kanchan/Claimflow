@@ -1,4 +1,4 @@
-import type { Claim, ClaimHistoryEvent, PaginatedClaims, Policy, User, SettlementAuditInput, SettlementAuditResult } from './types';
+import type { Claim, ClaimHistoryEvent, PaginatedClaims, Policy, User, SettlementAuditInput, SettlementAuditResult, SettlementExtractionDraft, SavedSettlementAudit } from './types';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api';
 const TOKEN_KEY = 'claimflow_access_token';
@@ -27,7 +27,7 @@ export function saveToken(token: string | null) {
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers);
   headers.set('Accept', 'application/json');
-  if (options.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
+  if (options.body && !(options.body instanceof FormData) && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
   const token = getToken();
   if (token) headers.set('Authorization', `Bearer ${token}`);
 
@@ -89,10 +89,35 @@ export const api = {
       body: JSON.stringify(payload),
     });
   },
-  async updateStatus(claimId: number, status: string, note = '') {
+  async saveSettlementAudit(claimId: number, payload: SettlementAuditInput) {
+    return request<{ item: SavedSettlementAudit }>(`/claims/${claimId}/settlement-audits`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  async settlementAudits(claimId: number, limit = 20) {
+    return request<{ items: SavedSettlementAudit[] }>(`/claims/${claimId}/settlement-audits?limit=${limit}`);
+  },
+  async deleteSettlementAudit(claimId: number, auditId: number) {
+    return request<{ deleted: boolean }>(`/claims/${claimId}/settlement-audits/${auditId}`, {
+      method: 'DELETE',
+    });
+  },
+  async extractSettlement(claimId: number, payload: { source_text: string; source_name?: string } | FormData) {
+    return request<{ item: SettlementExtractionDraft; claim_number: string }>(`/claims/${claimId}/settlement-extraction`, {
+      method: 'POST',
+      body: payload instanceof FormData ? payload : JSON.stringify(payload),
+    });
+  },
+  async updateStatus(
+    claimId: number,
+    status: string,
+    note = '',
+    options: { settlement_review?: SettlementAuditInput; settlement_review_acknowledged?: boolean } = {},
+  ) {
     return request<{ item: Claim }>(`/claims/${claimId}/status`, {
       method: 'PATCH',
-      body: JSON.stringify({ status, note }),
+      body: JSON.stringify({ status, note, ...options }),
     });
   },
 };

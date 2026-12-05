@@ -57,6 +57,34 @@ def seed_demo_data() -> None:
                 ClaimHistory(claim_id=claim_two.id, actor_id=admin.id, from_status="submitted", to_status="under_review", note="Initial document review started."),
             ])
 
+        gate_demo_claim = Claim.query.filter_by(claim_number="CLM-DEMO-1003").first()
+        if gate_demo_claim is None:
+            gate_demo_claim = Claim(
+                claim_number="CLM-DEMO-1003", customer_id=customer.id, policy_id=policy.id,
+                claim_amount=Decimal("82000.00"), incident_date=date.today() - timedelta(days=18),
+                description="Fictional sample: front bumper and headlamp repairs after a low-speed parking incident.",
+                status="approved",
+            )
+            db.session.add(gate_demo_claim)
+            db.session.flush()
+            db.session.add_all([
+                ClaimHistory(
+                    claim_id=gate_demo_claim.id, actor_id=customer.id,
+                    from_status=None, to_status="submitted",
+                    note="Fictional admin-gate demo claim submitted by customer.",
+                ),
+                ClaimHistory(
+                    claim_id=gate_demo_claim.id, actor_id=admin.id,
+                    from_status="submitted", to_status="under_review",
+                    note="Fictional sample entered initial document review.",
+                ),
+                ClaimHistory(
+                    claim_id=gate_demo_claim.id, actor_id=admin.id,
+                    from_status="under_review", to_status="approved",
+                    note="Fictional sample approved for the pre-settlement review demonstration.",
+                ),
+            ])
+
         db.session.commit()
         print("ClaimFlow demo data is ready.")
         print("Customer: alex@claimflow.demo / Customer123!")

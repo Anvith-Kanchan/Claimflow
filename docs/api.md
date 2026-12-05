@@ -80,6 +80,63 @@ Content-Type: application/json
 
 A rejection requires a reason of at least 10 characters. Invalid transitions return `409 Conflict`.
 
+
+## AI settlement document extraction
+
+| Method | Endpoint | Access | Purpose |
+|---|---|---|---|
+| POST | `/claims/{id}/settlement-extraction` | Claim owner / admin | Extract candidate settlement figures from a PDF, image or pasted text |
+
+The endpoint requires `OPENAI_API_KEY` on the backend. For pasted text, send JSON:
+
+```json
+{
+  "source_name": "insurer-settlement-email.txt",
+  "source_text": "Assessed loss: INR 36,400. Depreciation: INR 5,200. Amount transferred: INR 28,900."
+}
+```
+
+For PDF, send `multipart/form-data` with a `file` field. The MVP accepts selectable-text PDFs up to 4 MB, 10 pages and 30,000 extracted characters, plus PNG/JPG/WebP images up to 4 MB. Scanned-image PDFs are not supported; upload a clear image of the page instead. Images are sent as vision input and the response is marked `source_verification_mode: visual_review`; candidate quote text cannot be locally matched to an image, so the user must visually verify it. Text-based sources are marked `text_match` and quoted amounts are checked against the supplied text. The user must explicitly consent to provider processing in the UI. The source is read in memory and is not stored by ClaimFlow. Requests use Responses API `store: false` to disable response-object storage; this does not override the provider's applicable abuse-monitoring and service data policies. The model returns a strict JSON Schema draft with source quotes and page markers. ClaimFlow verifies that a quoted excerpt exists in the source text and contains the extracted amount, but this is not proof that the model selected the correct line. Values require human confirmation before applying them to the review form. The deterministic audit remains a separate call.
+
+## Saved settlement audit snapshots
+
+| Method | Endpoint | Access | Purpose |
+|---|---|---|---|
+| POST | `/claims/{id}/settlement-audits` | Claim owner / admin | Recompute and explicitly save a source-document-free audit snapshot |
+| GET | `/claims/{id}/settlement-audits?limit=20` | Claim owner / admin | List up to 50 recent saved snapshots |
+| DELETE | `/claims/{id}/settlement-audits/{audit_id}` | Snapshot author / admin | Delete a saved snapshot |
+
+The POST body uses the same shape as the settlement audit endpoint, including optional `motor_rule_checks`. The server recomputes the result before saving; it does not trust a client-supplied result object. It persists the normalized inputs, flags, questions and deterministic totals only. It never persists the uploaded PDF or pasted source text. Customers may delete only snapshots they saved; administrators may delete any snapshot for an accessible claim.
+
+## Optional motor rule checks
+
+The settlement audit accepts an optional `motor_rule_checks` object:
+
+```json
+{
+  "policy_uses_common_part_depreciation_schedule": true,
+  "part_replacements": [
+    {
+      "category": "rubber_plastic_tyres_batteries_airbags",
+      "part_amount": "10000",
+      "depreciation_applied": "6000"
+    }
+  ],
+  "ctl": {
+    "policy_uses_75_percent_test": true,
+    "idv": "1000000",
+    "repair_retrieval_cost_before_tax": "760000"
+  },
+  "return_to_invoice_addon": true
+}
+```
+
+The UI asks the user to confirm that their actual policy/product uses the reference part-depreciation schedule and/or 75% IDV TL/CTL test. The part schedule checks 50% for specified rubber / nylon / plastic parts, tyres / tubes, batteries and airbags; 30% for fibre-glass components; and nil for glass parts. It does not implement the different age/material depreciation rates for other parts or the separate painting-material formula. If Zero Depreciation is selected, the base schedule comparison is suppressed because the endorsement's covered parts, exclusions and limits vary. The 75% check compares the user-entered repair/retrieval cost before taxes with 75% of the policy IDV only after the user confirms that this product uses that criterion. IRDAI's 2024 General Insurance Master Circular says each insurer's Product Management Committee determines and publishes its TL/CTL criteria, so the 75% figure is not universal. RTI selection only creates a wording review prompt after a possible threshold crossing; it never calculates RTI payment or determines total-loss classification.
+
+## Pre-settlement review gate
+
+Administrators cannot transition an approved claim to `settled` without submitting a `settlement_review` object. The API recomputes it using the current claim and policy context. If any `review` or `warning` flags are returned, the request must include `settlement_review_acknowledged: true` and a note of at least 20 characters. The note is retained in claim history as the documented override reason. An informational flag alone does not require acknowledgement. This is a workflow guardrail, not an insurer adjudication or a legal compliance certification.
+
 ## Error shape
 
 ```json

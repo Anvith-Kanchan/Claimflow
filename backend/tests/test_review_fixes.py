@@ -145,3 +145,81 @@ def test_status_update_returns_conflict_if_conditional_update_loses_race(
 
     assert response.status_code == 409
     assert response.json["error"]["code"] == "status_conflict"
+
+
+
+def create_approved_claim(client, customer_headers, admin_headers):
+    created = client.post("/api/claims", json=claim_payload(), headers=customer_headers)
+    claim_id = created.json["item"]["id"]
+    under_review = client.patch(
+        f"/api/claims/{claim_id}/status",
+        json={"status": "under_review"},
+        headers=admin_headers,
+    )
+    assert under_review.status_code == 200
+    approved = client.patch(
+        f"/api/claims/{claim_id}/status",
+        json={"status": "approved"},
+        headers=admin_headers,
+    )
+    assert approved.status_code == 200
+    return claim_id
+
+
+def clean_settlement_review():
+    return {
+        "garage_invoice": "12500",
+        "assessed_amount": "12500",
+        "actual_payout": "12500",
+        "deductions": [],
+        "policy_add_ons": [],
+    }
+
+
+def test_admin_cannot_mark_claim_settled_without_pre_settlement_review(client, customer_headers, admin_headers):
+    claim_id = create_approved_claim(client, customer_headers, admin_headers)
+    response = client.patch(
+        f"/api/claims/{claim_id}/status",
+        json={"status": "settled"},
+        headers=admin_headers,
+    )
+    assert response.status_code == 409
+    assert response.json["error"]["code"] == "settlement_review_required"
+
+
+def test_admin_can_settle_after_clean_pre_settlement_review(client, customer_headers, admin_headers):
+    claim_id = create_approved_claim(client, customer_headers, admin_headers)
+    response = client.patch(
+        f"/api/claims/{claim_id}/status",
+        json={"status": "settled", "settlement_review": clean_settlement_review()},
+        headers=admin_headers,
+    )
+    assert response.status_code == 200
+    assert response.json["item"]["status"] == "settled"
+
+
+def test_admin_must_acknowledge_pre_settlement_review_flags(client, customer_headers, admin_headers):
+    claim_id = create_approved_claim(client, customer_headers, admin_headers)
+    review = clean_settlement_review()
+    review["actual_payout"] = "10000"
+    response = client.patch(
+        f"/api/claims/{claim_id}/status",
+        json={"status": "settled", "settlement_review": review},
+        headers=admin_headers,
+    )
+    assert response.status_code == 409
+    assert response.json["error"]["code"] == "settlement_review_acknowledgement_required"
+    assert response.json["review_flags"]
+
+    approved = client.patch(
+        f"/api/claims/{claim_id}/status",
+        json={
+            "status": "settled",
+            "settlement_review": review,
+            "settlement_review_acknowledged": True,
+            "note": "Reviewed the payout gap and confirmed the supporting settlement document.",
+        },
+        headers=admin_headers,
+    )
+    assert approved.status_code == 200
+    assert approved.json["item"]["status"] == "settled"
