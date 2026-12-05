@@ -11,7 +11,7 @@ from .models import Claim, ClaimHistory, Policy, User
 def seed_demo_data() -> None:
     app = create_app()
     with app.app_context():
-        db.create_all()
+        # Schema creation is handled by Flask-Migrate before this seed command.
 
         admin = User.query.filter_by(email="admin@claimflow.demo").first()
         if admin is None:

@@ -108,16 +108,26 @@ type AppliedDraft = {
   deductions: Array<{ type: string; amount: string; reason: string; policy_clause: string }>;
 };
 
-function EvidenceLine({ label, value, page, evidence, verified, visualSource }: {
+function EvidenceLine({ label, value, page, evidence, verified, visualSource, candidates = [], selectedValue = '', onChoose }: {
   label: string; value: string | null; page: number | null; evidence: string; verified: boolean; visualSource: boolean;
+  candidates?: Array<{ value: string; page: number | null; evidence: string; evidence_verified: boolean }>;
+  selectedValue?: string;
+  onChoose?: (value: string) => void;
 }) {
   return <div className="extraction-evidence-row">
     <div className="extraction-evidence-heading">
       <strong>{label}</strong>
-      <span>{value ? `₹${value}` : 'Not found'}</span>
-      <small>{verified ? <CheckCircle2 size={12} /> : <AlertCircle size={12} />}{verified ? `Source checked · ${page ? `page ${page}` : 'pasted text'}` : visualSource ? 'Visual check required' : 'Source quote not verified'}</small>
+      <span>{selectedValue ? `₹${selectedValue}` : value ? `₹${value}` : candidates.length ? 'Multiple candidates' : 'Not found'}</span>
+      <small>{verified ? <CheckCircle2 size={12} /> : <AlertCircle size={12} />}{verified ? `Source checked · ${page ? `page ${page}` : 'pasted text'}` : candidates.length > 1 ? 'Ambiguous amount — choose manually' : visualSource ? 'Visual check required' : 'Source quote not verified'}</small>
     </div>
     {evidence && <p>“{evidence}”</p>}
+    {candidates.length > 1 && onChoose && <label className="audit-label extraction-candidate-select">Choose the amount that corresponds to this field
+      <select value={selectedValue} onChange={event => onChoose(event.target.value)}>
+        <option value="">Select a source-grounded candidate</option>
+        {candidates.map((candidate, index) => <option key={index} value={candidate.value}>₹{candidate.value}{candidate.page ? ` · page ${candidate.page}` : ''}</option>)}
+      </select>
+      {candidates.map((candidate, index) => <small key={index}>Candidate {index + 1}: {candidate.evidence}</small>)}
+    </label>}
   </div>;
 }
 
@@ -134,6 +144,7 @@ export default function SettlementDocumentExtractor({ claimId, onApply }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [draft, setDraft] = useState<SettlementExtractionDraft | null>(null);
+  const [manualChoices, setManualChoices] = useState<Record<string, string>>({});
   const [applied, setApplied] = useState(false);
   const previewUrl = useMemo(() => file && file.type.startsWith('image/') ? URL.createObjectURL(file) : null, [file]);
 
@@ -153,6 +164,7 @@ export default function SettlementDocumentExtractor({ claimId, onApply }: {
     setBusy(true);
     setError('');
     setDraft(null);
+    setManualChoices({});
     setApplied(false);
     try {
       let payload: FormData | { source_text: string; source_name?: string };
@@ -174,10 +186,17 @@ export default function SettlementDocumentExtractor({ claimId, onApply }: {
 
   const apply = () => {
     if (!draft) return;
+    const fieldNames = ['garage_invoice', 'assessed_amount', 'actual_payout'] as const;
+    const unresolved = fieldNames.filter(name => draft.fields[name].status === 'ambiguous' && !manualChoices[name]);
+    if (unresolved.length) {
+      setError(`Choose a verified candidate for: ${unresolved.join(', ')} before applying the draft.`);
+      return;
+    }
+    const chosenValue = (name: typeof fieldNames[number]) => manualChoices[name] || draft.fields[name].value || undefined;
     onApply({
-      garage_invoice: draft.fields.garage_invoice.value || undefined,
-      assessed_amount: draft.fields.assessed_amount.value || undefined,
-      actual_payout: draft.fields.actual_payout.value || undefined,
+      garage_invoice: chosenValue('garage_invoice'),
+      assessed_amount: chosenValue('assessed_amount'),
+      actual_payout: chosenValue('actual_payout'),
       deductions: draft.deductions.map(({ type, amount, reason, policy_clause }) => ({
         type, amount, reason, policy_clause,
       })),
@@ -229,9 +248,9 @@ export default function SettlementDocumentExtractor({ claimId, onApply }: {
       <div className="extraction-result-heading"><strong>Extraction draft</strong><span>{draft.source_name} · {draft.document_type.replaceAll('_', ' ')}</span></div>
       <p className="extraction-warning">AI suggestions only. Check every value against the original document. ClaimFlow has not run the arithmetic yet. {draft.source_verification_mode === 'visual_review' ? 'Image quotes cannot be matched to a local text layer; visually verify every field using the preview.' : 'Text quotes are matched to the supplied text, but that does not prove the correct line was selected.'}</p>
       <div className="extraction-evidence-list">
-        <EvidenceLine label="Garage invoice" value={draft.fields.garage_invoice.value} page={draft.fields.garage_invoice.page} evidence={draft.fields.garage_invoice.evidence} verified={draft.fields.garage_invoice.evidence_verified} visualSource={draft.source_verification_mode === 'visual_review'} />
-        <EvidenceLine label="Surveyor assessment" value={draft.fields.assessed_amount.value} page={draft.fields.assessed_amount.page} evidence={draft.fields.assessed_amount.evidence} verified={draft.fields.assessed_amount.evidence_verified} visualSource={draft.source_verification_mode === 'visual_review'} />
-        <EvidenceLine label="Actual payout" value={draft.fields.actual_payout.value} page={draft.fields.actual_payout.page} evidence={draft.fields.actual_payout.evidence} verified={draft.fields.actual_payout.evidence_verified} visualSource={draft.source_verification_mode === 'visual_review'} />
+        <EvidenceLine label="Garage invoice" value={draft.fields.garage_invoice.value} page={draft.fields.garage_invoice.page} evidence={draft.fields.garage_invoice.evidence} verified={draft.fields.garage_invoice.evidence_verified} visualSource={draft.source_verification_mode === 'visual_review'} candidates={draft.fields.garage_invoice.candidates} selectedValue={manualChoices.garage_invoice || ''} onChoose={value => setManualChoices(current => ({ ...current, garage_invoice: value }))} />
+        <EvidenceLine label="Surveyor assessment" value={draft.fields.assessed_amount.value} page={draft.fields.assessed_amount.page} evidence={draft.fields.assessed_amount.evidence} verified={draft.fields.assessed_amount.evidence_verified} visualSource={draft.source_verification_mode === 'visual_review'} candidates={draft.fields.assessed_amount.candidates} selectedValue={manualChoices.assessed_amount || ''} onChoose={value => setManualChoices(current => ({ ...current, assessed_amount: value }))} />
+        <EvidenceLine label="Actual payout" value={draft.fields.actual_payout.value} page={draft.fields.actual_payout.page} evidence={draft.fields.actual_payout.evidence} verified={draft.fields.actual_payout.evidence_verified} visualSource={draft.source_verification_mode === 'visual_review'} candidates={draft.fields.actual_payout.candidates} selectedValue={manualChoices.actual_payout || ''} onChoose={value => setManualChoices(current => ({ ...current, actual_payout: value }))} />
         {draft.deductions.map((item, index) => <EvidenceLine key={index} label={`Deduction: ${item.type.replaceAll('_', ' ')}`} value={item.amount} page={item.page} evidence={item.evidence} verified={item.evidence_verified} visualSource={draft.source_verification_mode === 'visual_review'} />)}
       </div>
       {!!draft.warnings.length && <ul className="extraction-warning-list">{draft.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>}

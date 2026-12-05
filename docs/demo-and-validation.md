@@ -43,9 +43,10 @@ Position ClaimFlow as a settlement-transparency layer, not another claim-status 
 3. Add the settlement figures and the three fictional deduction lines: depreciation ₹5,200, compulsory deductible ₹1,000 and consumables ₹1,300.
 4. Open **Policy Clause Finder**.
 5. Load the built-in fictional sample wording or paste a fictional policy excerpt.
-6. Run the lookup and show ranked candidate passages, matched terms, and the separate related-context panel for exclusions, endorsements, schedules and conditions.
+6. Run the lookup and show ranked candidate passages, unique explicitly resolved clause references and contextual exclusions/endorsements labelled as unverified relationships.
+7. In the Evidence-to-resolution workspace, mark which core sources are present, compare the sample invoice/survey lines and prepare a draft with filename/page references.
 
-Say explicitly that these are candidate passages returned by hybrid lexical retrieval. They are not a decision that the deduction is covered or invalid. For a real review, the user must provide their own full policy wording and verify the schedule, add-ons, endorsements, exclusions and claim facts.
+Say explicitly that these are category-anchored lexical candidates (or optionally locally enabled dense/re-ranked candidates). They are not a decision that the deduction is covered or invalid. For a real review, the user must provide their own full policy wording and verify the schedule, add-ons, endorsements, exclusions and claim facts.
 
 ### 1:05–1:45 — Show the financial reconciliation
 
@@ -134,8 +135,11 @@ References:
 ClaimFlow currently:
 
 - Reconciles settlement figures deterministically.
+- Checks the presence of core evidence types without persisting the checklist.
+- Suggests one-to-one invoice/survey line matches and flags ambiguous or unmatched lines for human review.
+- Prepares a clarification dossier using user-supplied filenames, pages and excerpts; the dossier remains a draft and does not send messages.
 - Extracts candidate settlement fields using optional consent-based AI extraction.
-- Retrieves candidate policy passages using transparent hybrid lexical retrieval.
+- Retrieves category-anchored policy passages, optionally enhanced by local embeddings/reranking, and resolves unique explicit clause references.
 - Prepares questions and an escalation draft.
 - Requires a fresh review before an administrator marks an approved claim as settled.
 

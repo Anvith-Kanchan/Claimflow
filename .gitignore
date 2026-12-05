@@ -5,6 +5,10 @@ __pycache__/
 .pytest_cache/
 .coverage
 htmlcov/
+playwright-report/
+test-results/
+fastembed_cache/
+model_cache/
 .venv/
 venv/
 

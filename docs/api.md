@@ -2,22 +2,24 @@
 
 Base URL: `http://localhost:5000/api` in local development.
 
-All authenticated routes require `Authorization: Bearer <access_token>`.
+Browser clients authenticate with an HttpOnly access-token cookie; unsafe cookie-authenticated requests must also send `X-CSRF-TOKEN` using the non-HttpOnly `csrf_access_token` cookie value. API clients may alternatively use `Authorization: Bearer <access_token>`. In production, login sets Secure, HttpOnly/SameSite cookies and omits the JWT from JSON; local development returns the bearer token for convenience.
 
 ## Health check
 
 | Method | Endpoint | Access | Purpose |
 |---|---|---|---|
 | GET | `/health` | Public | API liveness check |
+| GET | `/ready` | Public | Database readiness check |
 
 ## Authentication
 
 | Method | Endpoint | Access | Purpose |
 |---|---|---|---|
-| POST | `/auth/login` | Public | Exchange demo credentials for a JWT |
+| POST | `/auth/login` | Public | Create access-token cookie (development may also return a bearer token) |
 | GET | `/auth/me` | Authenticated | Return the current account |
+| POST | `/auth/logout` | Authenticated | Clear access-token and CSRF cookies |
 
-Example login:
+Example login (the browser stores cookies automatically; a development-mode response may also contain `access_token`):
 
 ```http
 POST /api/auth/login
@@ -96,7 +98,7 @@ The endpoint requires `OPENAI_API_KEY` on the backend. For pasted text, send JSO
 }
 ```
 
-For PDF, send `multipart/form-data` with a `file` field. The MVP accepts selectable-text PDFs up to 4 MB, 10 pages and 30,000 extracted characters, plus PNG/JPG/WebP images up to 4 MB. Scanned-image PDFs are not supported; upload a clear image of the page instead. Images are sent as vision input and the response is marked `source_verification_mode: visual_review`; candidate quote text cannot be locally matched to an image, so the user must visually verify it. Text-based sources are marked `text_match` and quoted amounts are checked against the supplied text. The user must explicitly consent to provider processing in the UI. The source is read in memory and is not stored by ClaimFlow. Requests use Responses API `store: false` to disable response-object storage; this does not override the provider's applicable abuse-monitoring and service data policies. The model returns a strict JSON Schema draft with source quotes and page markers. ClaimFlow verifies that a quoted excerpt exists in the source text and contains the extracted amount, but this is not proof that the model selected the correct line. Values require human confirmation before applying them to the review form. The deterministic audit remains a separate call.
+For PDF, send `multipart/form-data` with a `file` field. The MVP accepts selectable-text PDFs up to 4 MB, 10 pages and 30,000 extracted characters, plus PNG/JPG/WebP images up to 4 MB. Scanned-image PDFs are not supported; upload a clear image of the page instead. Images are sent as vision input and the response is marked `source_verification_mode: visual_review`; candidate quote text cannot be locally matched to an image, so the user must visually verify it. Text-based sources are marked `text_match` and quoted amounts are checked against the supplied text. The user must explicitly consent to provider processing in the UI. The source is read in memory and is not stored by ClaimFlow. Requests use Responses API `store: false` to disable response-object storage; this does not override the provider's applicable abuse-monitoring and service data policies. The model returns a strict JSON Schema draft with source quotes and page markers. ClaimFlow verifies that a quoted excerpt exists in the source text and contains the extracted amount, but this is not proof that the model selected the correct line. When two or more different source-grounded amounts compete for one field, ClaimFlow clears the selected value and returns verified candidate alternatives; the user must choose one before applying the draft. Values require human confirmation before applying them to the review form. The deterministic audit remains a separate call.
 
 ## Policy clause evidence lookup
 
@@ -127,9 +129,11 @@ Example JSON request:
 
 The PDF path accepts files up to 4 MB and 10 pages, provided the PDF contains selectable text. Pasted / extracted text is limited to 30,000 characters. Scanned PDFs, image uploads and OCR are not supported by this endpoint.
 
-The implementation uses a transparent hybrid **lexical** retrieval pipeline over the supplied text: category / exact phrase matching, a curated motor-policy synonym vocabulary, corpus-local BM25-style term ranking and reciprocal-rank fusion (RRF). It returns up to three primary candidate excerpts per deduction with page numbers (for PDFs), headings, matched terms, detected relationship tags and clause references. It separately surfaces up to three likely context passages for exclusions / limitations, endorsements / add-ons, schedules, definitions, conditions and cross-references.
+The default implementation uses category-anchored hybrid **lexical** retrieval: category phrase matching, curated motor-policy synonyms, corpus-local BM25 ranking and reciprocal-rank fusion (RRF). BM25 and dense similarity may reorder candidates, but cannot nominate a category candidate unless it contains an explicit category anchor. The result returns up to three primary excerpts per deduction with page references, headings, matched terms and clause-reference links.
 
-This is not vector-embedding retrieval or true semantic understanding. No model, external provider, vector database or API key is required. The source is processed in memory and is not saved by ClaimFlow. Context passages are ranked by their detected wording and document order; they are **not guaranteed to be legally or structurally linked** to a primary candidate. The candidate excerpts are not automatically inserted into the settlement audit's policy-clause field.
+Dense retrieval and cross-encoder reranking are optional. Set `CLAIMFLOW_EMBEDDINGS_ENABLED=true` and/or `CLAIMFLOW_RERANKER_ENABLED=true` after installing `backend/requirements-ml.txt`. FastEmbed models run locally and are loaded on first use; policy text is not sent to a hosted embedding or reranking API. Model availability is returned in `model_status`; unavailable models fall back to lexical retrieval. The policy source is processed in memory and is not saved by ClaimFlow.
+
+A direct reference such as `Clause 7.2`, `Section I` or `Endorsement OD-4` is resolved only when a unique matching heading exists in the supplied wording. Ambiguous and unresolved references are reported explicitly. Other exclusions, endorsements, conditions and definitions are shown as contextual leads, not as proven legal dependencies. The candidate excerpts are not automatically inserted into the settlement audit's policy-clause field.
 
 A missing candidate does not establish that the policy has no applicable clause. Users must review the complete wording, definitions, schedule, add-ons, endorsements, exclusions, conditions and claim facts. The feature does not decide whether a deduction is valid, payable, lawful or covered.
 
@@ -171,6 +175,75 @@ The UI asks the user to confirm that their actual policy/product uses the refere
 ## Pre-settlement review gate
 
 Administrators cannot transition an approved claim to `settled` without submitting a `settlement_review` object. The API recomputes it using the current claim and policy context. If any `review` or `warning` flags are returned, the request must include `settlement_review_acknowledged: true` and a note of at least 20 characters. The note is retained in claim history as the documented override reason. An informational flag alone does not require acknowledgement. This is a workflow guardrail, not an insurer adjudication or a legal compliance certification.
+
+## Evidence completeness
+
+| Method | Endpoint | Access | Purpose |
+|---|---|---|---|
+| POST | `/claims/{id}/document-completeness` | Claim owner / admin | Evaluate which evidence document types are marked present |
+
+Example request:
+
+```json
+{
+  "documents": [
+    {"type": "garage_invoice", "provided": true, "source_name": "invoice.pdf", "page": 1},
+    {"type": "surveyor_report", "provided": true, "source_name": "survey.pdf", "page": 3},
+    {"type": "settlement_advice", "provided": false},
+    {"type": "policy_schedule", "provided": true, "source_name": "schedule.pdf", "page": 1}
+  ]
+}
+```
+
+The four reconciliation-critical document types are garage invoice, surveyor/loss assessor report, settlement advice and policy schedule. Endorsements, repair photographs, payment proof and insurer correspondence are optional supporting types. This is a presence checklist only; it is not persisted and does not authenticate or verify completeness or legal sufficiency. Each document type may be supplied once.
+
+## Repair-line comparison
+
+| Method | Endpoint | Access | Purpose |
+|---|---|---|---|
+| POST | `/claims/{id}/line-item-comparison` | Claim owner / admin | Suggest one-to-one matches between invoice and surveyor lines |
+
+Example request:
+
+```json
+{
+  "invoice_lines": [{"description": "Front bumper replacement", "amount": "12000"}],
+  "assessment_lines": [{"description": "Front bumper repair", "amount": "7000"}]
+}
+```
+
+The endpoint uses deterministic text similarity and a one-to-one greedy matching pass. It reports likely matches, possible matches, invoice-only lines and assessment-only lines. Similarity is a suggestion only; it does not compare quantities, part numbers, rates, tax basis or determine whether a line was contractually payable. All matches require human review.
+
+## Evidence-backed escalation dossier
+
+| Method | Endpoint | Access | Purpose |
+|---|---|---|---|
+| POST | `/claims/{id}/escalation-dossier` | Claim owner / admin | Recompute the audit and prepare a source-referenced clarification draft |
+
+Example request:
+
+```json
+{
+  "settlement": {
+    "garage_invoice": "42500",
+    "assessed_amount": "36400",
+    "actual_payout": "27000",
+    "deductions": [],
+    "policy_add_ons": []
+  },
+  "evidence_refs": [
+    {"label": "Settlement advice", "source_name": "advice.pdf", "page": 2, "excerpt": "Net amount transferred"}
+  ],
+  "invoice_lines": [{"description": "Front bumper replacement", "amount": "12000"}],
+  "assessment_lines": [{"description": "Front bumper repair", "amount": "7000"}]
+}
+```
+
+The server recalculates the audit against current claim and policy context; it does not trust a client-supplied result object. The returned message is a draft only. It is not sent, does not attach source files and does not persist the source references. Filenames, pages and excerpts are user-entered references, not independently authenticated evidence.
+
+## Rate limits and request tracing
+
+Login is limited to 8 requests/minute per client IP; document extraction to 6/minute; policy lookup to 12/minute; line comparison to 20/minute; and dossier generation to 10/minute. A default 300 requests/hour limit also applies. Responses include an `X-Request-ID` header; the application logs the request ID, method, path, status and duration without logging document content. Production deployments must configure shared `RATELIMIT_STORAGE_URI` storage such as Redis; in-memory limiter storage is development-only.
 
 ## Error shape
 
