@@ -68,6 +68,15 @@ def test_production_app_refuses_missing_or_weak_secrets(monkeypatch):
         create_app()
 
 
+def test_production_app_rejects_compose_demo_secrets(monkeypatch):
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("SECRET_KEY", "local-development-secret-change-me")
+    monkeypatch.setenv("JWT_SECRET_KEY", "local-jwt-secret-change-me")
+
+    with pytest.raises(RuntimeError, match="Production startup requires"):
+        create_app()
+
+
 def test_status_transition_is_rejected_after_state_has_changed(client, customer_headers, admin_headers):
     created = client.post("/api/claims", json=claim_payload(), headers=customer_headers)
     claim_id = created.json["item"]["id"]
@@ -84,3 +93,4 @@ def test_status_transition_is_rejected_after_state_has_changed(client, customer_
     )
     assert first.status_code == 200
     assert second.status_code == 409
+    assert second.json['error']['code'] == 'status_conflict'
