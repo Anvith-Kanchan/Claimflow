@@ -164,7 +164,8 @@ def _candidate_matches(excerpt: dict[str, Any], category_terms: tuple[str, ...],
     phrase_hits = [term for term in category_terms if term in text]
     token_hits = sorted(set(query_tokens).intersection(_tokens(text)))
     expanded_hits = sorted(set(expanded_tokens).intersection(_tokens(text)))
-    if not phrase_hits and not expanded_hits: return None
+    if category_terms and not phrase_hits: return None
+    if not category_terms and not expanded_hits: return None
     return {"page": excerpt["page"], "heading": excerpt["heading"], "excerpt": excerpt["excerpt"],
         "matched_terms": list(dict.fromkeys(phrase_hits + token_hits + expanded_hits))[:16],
         "term_match_count": len(set(phrase_hits + token_hits + expanded_hits)),
