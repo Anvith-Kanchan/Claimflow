@@ -158,8 +158,8 @@ def test_image_signature_validation_accepts_png_and_rejects_mismatched_extension
     import pytest
     from app.document_extraction import DocumentExtractionError, read_image_mime
 
-    assert read_image_mime(b"\\x89PNG\\r\\n\\x1a\\nrest", "invoice.png") == "image/png"
-    assert read_image_mime(b"\\xff\\xd8\\xffrest", "invoice.jpg") == "image/jpeg"
+    assert read_image_mime(b"\x89PNG\r\n\x1a\nrest", "invoice.png") == "image/png"
+    assert read_image_mime(b"\xff\xd8\xffrest", "invoice.jpg") == "image/jpeg"
     assert read_image_mime(b"RIFF0000WEBPrest", "invoice.webp") == "image/webp"
     with pytest.raises(DocumentExtractionError, match="does not match"):
         read_image_mime(b"not a png", "invoice.png")
