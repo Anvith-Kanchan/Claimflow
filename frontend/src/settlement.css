@@ -711,21 +711,26 @@
   font-variant-numeric: tabular-nums;
 }
 
-.audit-waterfall-track {
+ .audit-waterfall-track {
+  position: relative;
   height: 9px;
   overflow: hidden;
   border-radius: 99px;
   background: color-mix(in srgb, var(--muted) 12%, var(--paper));
 }
 
-.audit-waterfall-bar {
+ .audit-waterfall-bar {
+  position: absolute;
+  top: 0;
   height: 100%;
   min-width: 0;
   border-radius: 99px;
   background: var(--blue);
 }
 
-.audit-waterfall-assessment { background: var(--green); }
+ .audit-waterfall-assessment { background: var(--amber); }
+.audit-waterfall-assessment-total { background: var(--blue); }
+.audit-waterfall-increase { background: var(--green); }
 .audit-waterfall-deductions { background: var(--amber); }
 .audit-waterfall-calculated { background: var(--blue); }
 .audit-waterfall-actual { background: var(--green); }
