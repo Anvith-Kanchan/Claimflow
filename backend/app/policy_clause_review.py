@@ -31,6 +31,12 @@ CATEGORY_TERMS = {
     "labour_painting_rate_cap": ("labour charges", "labor charges", "labour", "labor", "painting", "paint material", "rate per hour", "hourly rate", "repair charges", "labour rate", "labour limit"),
     "other": (),
 }
+CATEGORY_SYNONYM_KEY = {
+    "depreciation": "depreciation", "compulsory_deductible": "deductible",
+    "voluntary_deductible": "deductible", "consumables": "consumables",
+    "betterment": "betterment", "salvage": "salvage", "gst_tax_adjustment": "gst",
+    "idv_pro_rata": "idv", "labour_painting_rate_cap": "labour", "other": "",
+}
 SYNONYMS = {
     "depreciation": ("depreciation", "wear and tear", "age deduction", "part depreciation"),
     "deductible": ("deductible", "excess", "policy excess", "insured contribution", "compulsory excess"),
@@ -79,11 +85,11 @@ def _split_long_text(text: str, limit: int = MAX_EXCERPT_CHARS) -> list[str]:
 def _classify_context(text: str, heading: str) -> list[str]:
     value = (heading + " " + text).lower()
     tags = []
-    if re.search(r"\b(exclusion|excluded|not covered|shall not cover|will not pay|not payable)\b", value): tags.append("exclusion_or_limitation")
-    if re.search(r"\b(endorsement|add[- ]?on|rider|waiver)\b", value): tags.append("endorsement_or_add_on")
-    if re.search(r"\b(schedule|policy schedule|customer information sheet|certificate of insurance)\b", value): tags.append("schedule_or_information_sheet")
+    if re.search(r"\b(exclusions?|excluded|not covered|shall not cover|will not pay|not payable)\b", value): tags.append("exclusion_or_limitation")
+    if re.search(r"\b(endorsements?|add[- ]?ons?|rider|waiver)\b", value): tags.append("endorsement_or_add_on")
+    if re.search(r"\b(schedules?|policy schedule|customer information sheet|certificate of insurance)\b", value): tags.append("schedule_or_information_sheet")
     if re.search(r"\b(definition|means|shall mean|defined as)\b", value): tags.append("definition")
-    if re.search(r"\b(condition|warranty|obligation|shall ensure|must notify)\b", value): tags.append("condition_or_warranty")
+    if re.search(r"\b(conditions?|warranties|obligations?|shall ensure|must notify)\b", value): tags.append("condition_or_warranty")
     if CROSS_REFERENCE_RE.search(value) or CLAUSE_REF_RE.search(value): tags.append("cross_reference")
     return tags
 
@@ -183,13 +189,13 @@ def build_policy_clause_review(source_pages: list[dict[str, Any]], raw_deduction
         if kind not in ALLOWED_DEDUCTIONS: raise PolicyClauseReviewError(f"Deduction {index} has an unsupported category.")
         reason, policy_clause = str(raw.get("reason") or "").strip(), str(raw.get("policy_clause") or "").strip()
         if len(reason) > 300 or len(policy_clause) > 180: raise PolicyClauseReviewError(f"Deduction {index} explanation or clause reference is too long.")
-        query_tokens, expanded_tokens = _expand_query(" ".join((DEDUCTION_LABELS[kind], reason, policy_clause)), kind)
+        query_tokens, expanded_tokens = _expand_query(" ".join((reason, policy_clause)), kind)
         phrase_rank = sorted([i for i, ex in enumerate(excerpts) if any(term in (ex["heading"] + " " + ex["excerpt"]).lower() for term in CATEGORY_TERMS[kind])],
             key=lambda i: (sum(term in (excerpts[i]["heading"] + " " + excerpts[i]["excerpt"]).lower() for term in CATEGORY_TERMS[kind]), len(excerpts[i]["excerpt"])), reverse=True)
         fused = _rrf_fuse([phrase_rank, _bm25_rank(excerpts, expanded_tokens)])
         candidates = []
         for doc_id, score in fused.items():
-            match = _candidate_matches(excerpts[doc_id], CATEGORY_TERMS[kind], query_tokens, expanded_tokens)
+            synonym_key = CATEGORY_SYNONYM_KEY[kind]\n            candidate_terms = tuple(dict.fromkeys(CATEGORY_TERMS[kind] + SYNONYMS.get(synonym_key, ())))\n            match = _candidate_matches(excerpts[doc_id], candidate_terms, query_tokens, expanded_tokens)
             if match is not None:
                 match["_rrf"], match["_phrase_rank"] = score, match["_phrase_rank"]
                 candidates.append(match)
