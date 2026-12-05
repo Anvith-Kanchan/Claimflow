@@ -419,6 +419,8 @@ Full request / response shapes, limits and error codes are documented in [docs/a
 
 ## Security, privacy and deployment boundaries
 
+A demo/staging deployment runbook is available in [docs/deployment.md](docs/deployment.md). It includes an optional Caddy HTTPS reverse proxy profile for a single-host Docker Compose deployment. This is not a production certification; read the demo-account and data warnings before sharing a public URL.
+
 ClaimFlow has deliberate demo safeguards, but it is not production-ready:
 
 - Production startup validates that SECRET_KEY and JWT_SECRET_KEY are present, strong and distinct.
