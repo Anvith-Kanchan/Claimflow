@@ -44,6 +44,55 @@ labour_painting_rate_cap, other.
 """
 
 
+EXTRACTION_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "document_type": {"type": "string", "enum": ["garage_invoice", "settlement_statement", "other"]},
+        "fields": {
+            "type": "object",
+            "properties": {
+                "garage_invoice": {"$ref": "#/$defs/evidence_field"},
+                "assessed_amount": {"$ref": "#/$defs/evidence_field"},
+                "actual_payout": {"$ref": "#/$defs/evidence_field"},
+            },
+            "required": ["garage_invoice", "assessed_amount", "actual_payout"],
+            "additionalProperties": False,
+        },
+        "deductions": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "type": {"type": "string", "enum": sorted(ALLOWED_DEDUCTIONS)},
+                    "amount": {"type": "string"},
+                    "reason": {"type": "string"},
+                    "policy_clause": {"type": "string"},
+                    "page": {"type": ["integer", "null"]},
+                    "evidence": {"type": "string"},
+                },
+                "required": ["type", "amount", "reason", "policy_clause", "page", "evidence"],
+                "additionalProperties": False,
+            },
+        },
+        "warnings": {"type": "array", "items": {"type": "string"}},
+    },
+    "$defs": {
+        "evidence_field": {
+            "type": "object",
+            "properties": {
+                "value": {"type": ["string", "null"]},
+                "page": {"type": ["integer", "null"]},
+                "evidence": {"type": "string"},
+            },
+            "required": ["value", "page", "evidence"],
+            "additionalProperties": False,
+        },
+    },
+    "required": ["document_type", "fields", "deductions", "warnings"],
+    "additionalProperties": False,
+}
+
+
 class DocumentExtractionError(ValueError):
     """Raised when a source document cannot safely be prepared for extraction."""
 
@@ -67,6 +116,14 @@ def _normalise_amount(value: Any) -> str | None:
     if not amount.is_finite() or amount < 0:
         return None
     return f"{amount:.2f}"
+
+
+def _evidence_contains_amount(evidence: str, amount: str) -> bool:
+    """Require the extracted amount itself to appear in the quoted source text."""
+    for token in AMOUNT_TOKEN_PATTERN.findall(evidence):
+        if _normalise_amount(token) == amount:
+            return True
+    return False
 
 
 def read_pdf_pages(pdf_bytes: bytes, filename: str) -> list[dict[str, Any]]:
@@ -138,8 +195,11 @@ def build_extraction_draft(
             "value": amount,
             "page": verified_page,
             "evidence": quote if verified_page is not None or not page_texts and quote and _normalise_text(quote) in whole_source else "",
-            "evidence_verified": bool(quote) and (
-                verified_page is not None or (not page_texts and _normalise_text(quote) in whole_source)
+            "evidence_verified": (
+                bool(quote)
+                and amount is not None
+                and _evidence_contains_amount(quote, amount)
+                and (verified_page is not None or (not page_texts and _normalise_text(quote) in whole_source))
             ),
         }
 
@@ -185,8 +245,10 @@ def build_extraction_draft(
             if quote and _normalise_text(quote) in _normalise_text(candidate_text):
                 verified_page = candidate_page
                 break
-        evidence_verified = bool(quote) and (
-            verified_page is not None or (not page_texts and _normalise_text(quote) in whole_source)
+        evidence_verified = (
+            bool(quote)
+            and _evidence_contains_amount(quote, amount)
+            and (verified_page is not None or (not page_texts and _normalise_text(quote) in whole_source))
         )
         if not evidence_verified:
             warnings.append(f"Deduction {index + 1} has no locally verified source excerpt; verify it before use.")
@@ -225,8 +287,15 @@ def extract_with_openai(source_pages: list[dict[str, Any]], source_name: str, ap
     response = client.responses.create(
         model=model,
         instructions=EXTRACTION_INSTRUCTIONS,
-        input=f"Extract settlement figures from this source named {source_name!r}.\n\n{source}",
-        text={"format": {"type": "json_object"}},
+        input=f"Extract settlement figures from this source.\n\n{source}",
+        text={
+            "format": {
+                "type": "json_schema",
+                "name": "motor_settlement_extraction",
+                "strict": True,
+                "schema": EXTRACTION_SCHEMA,
+            }
+        },
     )
     try:
         parsed = json.loads(response.output_text)
