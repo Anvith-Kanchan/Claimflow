@@ -43,9 +43,9 @@ Position ClaimFlow as a settlement-transparency layer, not another claim-status 
 3. Add the settlement figures and the three fictional deduction lines: depreciation ₹5,200, compulsory deductible ₹1,000 and consumables ₹1,300.
 4. Open **Policy Clause Finder**.
 5. Load the built-in fictional sample wording or paste a fictional policy excerpt.
-6. Run the lookup and show the candidate passages, headings and matched terms.
+6. Run the lookup and show ranked candidate passages, matched terms, and the separate related-context panel for exclusions, endorsements, schedules and conditions.
 
-Say explicitly that these are candidate passages returned by local keyword matching. They are not a decision that the deduction is covered or invalid. For a real review, the user must provide their own full policy wording and verify the schedule, add-ons, endorsements, exclusions and claim facts.
+Say explicitly that these are candidate passages returned by hybrid lexical retrieval. They are not a decision that the deduction is covered or invalid. For a real review, the user must provide their own full policy wording and verify the schedule, add-ons, endorsements, exclusions and claim facts.
 
 ### 1:05–1:45 — Show the financial reconciliation
 
@@ -95,7 +95,7 @@ For a demo video, narrate the user problem first, show the application doing the
 
 ## User validation plan
 
-The repository does not claim that policyholders have validated this product yet. Do not invent user counts, success rates, saved time or testimonials.
+The repository does not claim that policyholders have validated this product yet. The worksheet in [user-validation-worksheet.md](user-validation-worksheet.md) contains five session scripts, consent language, a scorecard and a results template. Do not invent user counts, success rates, saved time or testimonials.
 
 Before making an impact claim, run at least five short task-based sessions with people who have experience reading a motor-claim settlement or policy schedule, where practical. Use fictional or redacted documents; do not retain participants' real policy documents.
 
@@ -135,7 +135,7 @@ ClaimFlow currently:
 
 - Reconciles settlement figures deterministically.
 - Extracts candidate settlement fields using optional consent-based AI extraction.
-- Retrieves candidate policy passages using transparent local keyword matching.
+- Retrieves candidate policy passages using transparent hybrid lexical retrieval.
 - Prepares questions and an escalation draft.
 - Requires a fresh review before an administrator marks an approved claim as settled.
 
