@@ -157,6 +157,14 @@ export interface PolicyClauseCandidate {
   clause_references: string[];
 }
 
+export interface PolicyClauseContext {
+  page: number | null;
+  heading: string;
+  excerpt: string;
+  relationship_tags: string[];
+  clause_references: string[];
+}
+
 export interface PolicyClauseFinding {
   index: number;
   type: string;
@@ -165,7 +173,7 @@ export interface PolicyClauseFinding {
   declared_policy_clause: string;
   status: 'candidate_passages_found' | 'no_candidate_found';
   candidates: PolicyClauseCandidate[];
-  related_context: PolicyClauseCandidate[];
+  related_context: PolicyClauseContext[];
 }
 
 export interface PolicyClauseReview {
