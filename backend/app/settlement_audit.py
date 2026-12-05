@@ -131,6 +131,7 @@ def build_settlement_audit(
     part_depreciation_checks: list[dict[str, str]] = []
     part_flags: list[dict[str, str]] = []
     part_questions: list[str] = []
+    part_schedule_active = part_schedule_confirmed and "zero_depreciation" not in addons
 
     for index, item in enumerate(raw_part_lines, start=1):
         if not isinstance(item, dict):
@@ -151,7 +152,7 @@ def build_settlement_audit(
             "depreciation_applied": _money(depreciation_applied),
             "policy_schedule_confirmed": str(part_schedule_confirmed).lower(),
         })
-        if not part_schedule_confirmed:
+        if not part_schedule_active:
             continue
         reference_rate = PART_DEPRECIATION_RATES[category]
         reference_amount = (part_amount * reference_rate).quantize(CENT, rounding=ROUND_HALF_UP)
@@ -165,8 +166,6 @@ def build_settlement_audit(
                 f"For {PART_DEPRECIATION_LABELS[category].lower()}, please show the part value, depreciation basis, applied rate and exact policy wording supporting the ₹{_money(depreciation_applied)} deduction."
             )
 
-    if part_flags:
-        flags_placeholder = None  # collected after the main flags list is initialised
     ctl_checks = raw_motor_checks.get("ctl", {})
     if not isinstance(ctl_checks, dict):
         raise SettlementAuditError("motor_rule_checks.ctl must be an object.")
@@ -411,6 +410,7 @@ def build_settlement_audit(
     return {
         "motor_rule_checks": {
             "part_schedule_confirmed": part_schedule_confirmed,
+            "part_schedule_active": part_schedule_active,
             "part_depreciation": part_depreciation_checks,
             "ctl": ctl_review,
             "return_to_invoice_addon": rti_addon,
