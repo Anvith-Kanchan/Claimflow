@@ -226,3 +226,29 @@
     flex-direction: column;
   }
 }
+
+
+.policy-clause-related {
+  display: grid;
+  gap: 9px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border, #dce2e8);
+}
+.policy-clause-related-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--text-primary, inherit);
+  font-size: 0.84rem;
+}
+.policy-clause-related-title svg { color: var(--accent, #4259a8); flex: 0 0 auto; }
+.policy-clause-related > p {
+  margin: 0;
+  color: var(--text-muted, #718096);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+.policy-clause-related .policy-clause-candidate-meta > span:last-child {
+  text-transform: capitalize;
+  text-align: right;
+}
