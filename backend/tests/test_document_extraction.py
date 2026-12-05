@@ -224,7 +224,7 @@ def test_image_upload_endpoint_passes_image_to_vision_and_marks_visual_review(
         headers=customer_headers,
     )
     claim_id = created.json["item"]["id"]
-    png_bytes = b"\\x89PNG\\r\\n\\x1a\\nimage-bytes"
+    png_bytes = b"\x89PNG\r\n\x1a\nimage-bytes"
     response = client.post(
         f"/api/claims/{claim_id}/settlement-extraction",
         data={"file": (BytesIO(png_bytes), "garage-invoice.png")},
