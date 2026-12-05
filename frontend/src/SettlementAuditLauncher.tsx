@@ -365,7 +365,7 @@ export default function SettlementAuditLauncher({ initialClaim, embedded = false
       <div className="audit-preset-row" aria-label="Fictional demo scenarios">
         <button type="button" onClick={() => void loadPreset('zero-dep')} disabled={busy}>Zero-Dep depreciation dispute</button>
         <button type="button" onClick={() => void loadPreset('gap')} disabled={busy}>Unexplained ₹1,900 gap</button>
-        <button type="button" onClick={() => void loadPreset('repudiation')} disabled={busy}>Unexplained total repudiation</button>
+        <button type="button" onClick={() => void loadPreset('repudiation')} disabled={busy}>Unexplained nil payout</button>
       </div>
     </div>
 
