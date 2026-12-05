@@ -1,241 +1,465 @@
 # ClaimFlow
 
+[![CI](https://github.com/Anvith-Kanchan/Claimflow/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Anvith-Kanchan/Claimflow/actions/workflows/ci.yml)
+
 **An evidence-first motor-claim settlement transparency tool built with React, TypeScript and Flask.**
 
-**ClaimFlow Lens** is an evidence-first motor-claim settlement review for policyholders. It compares the garage invoice, surveyor assessment, itemised deductions and actual insurer payout, then surfaces arithmetic gaps and missing explanations to verify against the policy wording. The surrounding claim workflow keeps every review attached to an authenticated claim.
+**ClaimFlow Lens** helps a policyholder understand how a motor-claim settlement was calculated. It brings the garage invoice, surveyor assessment, itemised deductions and actual insurer payout into one review, highlights arithmetic gaps and missing explanations, and prepares clear questions to take back to the insurer.
 
-> **Portfolio/demo project.** ClaimFlow is fictional and is not affiliated with ACKO or any insurer. Do not enter real personal, policy or financial information. The seeded accounts and passwords are public demo credentials, not production credentials.
+The product is designed around one principle: **make every rupee explainable without pretending that a calculation is a coverage decision.**
 
-## ClaimFlow Lens: make every rupee explainable
+> **Portfolio / buildathon demo project.** ClaimFlow is fictional and is not affiliated with ACKO or any insurer. Do not enter real personal, policy or financial information. The seeded accounts and passwords are public demo credentials, not production credentials.
 
-ClaimFlow Lens is the hero workflow: upload a garage invoice / settlement PDF or image, or paste an insurer email, inspect AI-extracted source quotes, confirm the draft and run deterministic settlement checks. Three fictional one-click sample cases are available for demos and immediately run the deterministic audit without typing. The AI reader also includes three fictional text document packets (garage invoice, survey assessment, policy schedule and settlement advice) for upload-to-audit demonstrations. Results include a rupee flow, policy-dependent review flags, a neutral insurer clarification, an escalation pack and an optional saved snapshot.
+## At a glance
 
-**Important limits:** extraction reads selectable-text PDFs plus PNG/JPG/WebP images; scanned-image PDFs must be uploaded as page images. Image quotes cannot be locally matched to a text layer, so the user must visually verify every value. Policy-clause verification is not included. AI values remain drafts and are applied only after human confirmation. Saved audit snapshots are opt-in and store figures / outputs—not original PDFs or pasted source text. The optional 50% / 30% / nil part-depreciation schedule and 75% IDV TL/CTL check are enabled only after the user confirms that their specific policy wording uses those rules. RTI wording varies; ClaimFlow does not calculate an entitlement or decide coverage. A flag means “verify and ask for evidence”, not “the insurer is wrong”. See [`docs/industry-problem.md`](docs/industry-problem.md) for the public evidence behind the pivot and its roadmap.
-## What it includes
+| | |
+|---|---|
+| Product | ClaimFlow Lens — evidence-to-resolution workflow for motor-claim settlements |
+| Frontend | React 19, TypeScript, Vite |
+| Backend | Python, Flask, SQLAlchemy |
+| Persistence | SQLite locally; PostgreSQL in Docker Compose |
+| AI-assisted step | Consent-based document extraction into a reviewable draft |
+| Calculation step | Deterministic server-side settlement audit using Decimal arithmetic |
+| Tests | pytest, TypeScript/Vite production build, GitHub Actions CI |
+
+## The core workflow
+
+ClaimFlow is more than a form that calculates a difference. It connects evidence, human review, deterministic checks and a documented next step to an authenticated claim.
+
+1. **Open a claim.** The customer reviews a claim already linked to their account and policy. The Lens stays attached to that claim rather than creating a detached calculator.
+2. **Bring the settlement evidence.** Enter figures manually, use a fictional one-click scenario, upload a selectable-text PDF or supported image, or paste an insurer email / SMS.
+3. **Extract a draft (optional).** After explicit consent, the configured AI provider proposes the invoice amount, assessment, payout and deductions. The draft includes source excerpts and page markers where available.
+4. **Verify and confirm.** Text excerpts are checked against the supplied text and the extracted amount. Image results require visual verification against the preview. The user reviews and confirms the draft, then can edit every field. AI output is never treated as the final calculation.
+5. **Run the deterministic audit.** The Flask API recalculates the settlement using the submitted figures and claim / policy context. No language model is used for the arithmetic.
+6. **Understand the result.** A rupee waterfall reconciles invoice → surveyor assessment → itemised deductions → calculated payout → actual payout. Flags identify inconsistencies or evidence that is worth requesting; the product also prepares neutral questions for the insurer.
+7. **Choose what to retain or send.** The user can explicitly save a source-document-free audit snapshot, copy an explanation request, or prepare an escalation pack.
+8. **Apply an admin guardrail.** Before an administrator marks an approved claim as settled, the API requires a fresh settlement review. Review / warning findings require explicit acknowledgement and a documented reason.
+
+The review is **evidence-first, not verdict-first**. A flag means “verify this against the policy wording and supporting documents”; it does not mean the insurer is necessarily wrong.
+
+## What the product includes
+
+### Claim management
 
 - Customer and administrator demo experiences.
 - JWT authentication and role-based API access.
-- Customer claim submission with policy ownership and coverage validation.
+- Customer claim submission with active-policy ownership, amount, incident-date and coverage validation.
 - Claim search, status filtering and pagination.
-- Explicit claim state transitions enforced by the backend.
+- Server-enforced claim state transitions.
 - Append-only claim history with actor, timestamp and optional note.
-- Idempotent claim submission using the `Idempotency-Key` header.
-- Object-level authorization: customers can only read claims they own.
-- Unit and API integration tests for validation, workflow, idempotency and access control.
-- Light/dark mode toggle with a saved preference and system-theme fallback.
-- A Docker Compose setup with PostgreSQL, Flask/Gunicorn and an Nginx-served frontend.
-- GitHub Actions CI for backend tests and frontend production builds.
+- Idempotent claim submission using the Idempotency-Key header.
+- Object-level authorization: customers can access only their own claims.
+- Light / dark theme toggle with a saved preference and system-theme fallback.
 
-## Preview
+### ClaimFlow Lens: settlement transparency
 
-The dashboard is designed as a clean operations workspace with a claims register, status indicators, customer details, an activity timeline and an administrator review panel. The application is responsive and includes seeded customer and administrator views.
+- Manual entry or one-click fictional scenarios.
+- Comparison of garage invoice, surveyor assessment, itemised deductions and actual insurer payout.
+- Rupee waterfall, invoice-to-assessment gap, unexplained payout gap and excess-deduction checks.
+- Deduction categories for depreciation, compulsory / voluntary deductible, consumables, betterment, salvage, GST / tax adjustment, IDV / pro-rata, labour / painting rate cap and other.
+- User-reported policy add-ons: Zero Depreciation, Consumables Cover and Engine Protect.
+- Neutral, figure-specific questions to request an item-wise explanation from the insurer.
+- Optional, claim-scoped saved review history.
+- Escalation preparation with a GRO clarification, Bima Bharosa and Insurance Ombudsman links, plus a nil-payout checklist and indicative reminders.
+
+### Evidence-to-resolution document reader
+
+The reader accepts:
+- Selectable-text PDF files up to **4 MB**, **10 pages** and **30,000 extracted characters**.
+- PNG, JPG and WebP images up to **4 MB**.
+- Pasted insurer email / SMS or other settlement text up to **30,000 characters**.
+
+The extraction response uses a strict JSON Schema draft. For text sources, ClaimFlow checks that each quoted excerpt exists in the supplied text and contains the extracted amount. This validates the quote against the source string; it does **not** prove the model chose the correct financial line. For images, there is no selectable text layer to match, so the user must compare each proposed value with the preview. The user must explicitly confirm and apply the draft before the audit form is populated.
+
+The project includes three fictional text-document packets for upload-to-audit demonstrations. They combine sample garage, survey, policy and settlement information; all figures and documents are fictional.
+
+**Scanned PDFs are not OCR-processed by this MVP.** Upload a clear page image instead. Multiple page images can be supplied as a single multi-page PDF only when that PDF contains selectable text; otherwise use a supported image of the relevant page.
+
+### Saved audit snapshots
+
+Saving is optional and requires an explicit user action. The server recomputes the audit before storing it; it does not trust a client-supplied result. A saved snapshot contains normalized figures, deduction descriptions, optional rule inputs and the deterministic result / flags / questions. The uploaded PDF, image and pasted source text are not saved. Users can reopen or delete snapshots; customers can delete only snapshots they created, while administrators can delete snapshots for accessible claims.
+
+### Administrator pre-settlement guard
+
+An administrator cannot move an approved claim to settled by changing the status alone. The request must include the settlement figures for a fresh server-side audit against the current claim and policy context. If the audit returns any review or warning flags, the administrator must acknowledge them and provide a note of at least **20 characters**. The note is written to claim history. Informational flags alone do not require an override note.
+
+This is a workflow control for the demo; it is not an insurer adjudication, fraud decision or legal compliance certification.
+
+## Recommended demo walkthrough
+
+The seeded data is designed to show both the policyholder-facing Lens and the administrator workflow without creating records manually.
+
+### 1. Show the customer experience
+
+1. Start the application using one of the local setup methods below.
+2. Sign in using the customer demo account.
+3. Open a claim from **My claims** and launch **Settlement Lens** from its claim detail.
+4. Try the three one-click fictional scenarios:
+
+| Scenario | What it demonstrates |
+|---|---|
+| **Zero-Dep depreciation dispute** | A depreciation deduction alongside a user-reported Zero Depreciation add-on; the user is prompted to verify the exact endorsement and deduction basis. |
+| **Unexplained ₹1,900 gap** | The sample assessment and itemised deductions calculate to ₹28,900, while the entered actual payout is ₹27,000. The ₹1,900 difference becomes a question to reconcile. |
+| **Unexplained nil payout** | A zero actual payout is surfaced for clarification; the tool asks for the formal decision and supporting report rather than assuming the claim was repudiated. |
+
+5. Open the rupee waterfall, review the flags and questions, and generate the insurer clarification / escalation pack.
+6. Save the review only when you want a snapshot in that claim's saved review history.
+
+The scenarios are demonstration inputs, not real claim outcomes. Replace every figure and deduction with the actual settlement documents before using a review for any real-world discussion.
+
+### 2. Demonstrate the admin control
+
+1. Sign out and enter the administrator demo account.
+2. Open **CLM-DEMO-1003**. It is seeded in the **approved** state specifically for the pre-settlement demonstration.
+3. Run Settlement Lens for that claim and return to its claim detail.
+4. The **Pre-settlement guardrail** uses the reviewed figures. Try to mark the claim as settled.
+5. If the fresh server-side review contains review / warning flags, the UI requires acknowledgement and a reason of at least 20 characters. The API repeats the calculation and records the override note in claim history.
+
+This demonstrates that the control is enforced by the backend, not merely by hiding or disabling a frontend button.
+
+## Demo accounts and seed data
+
+Run the seed command described in the local setup section.
+
+| Role | Email | Password |
+|---|---|---|
+| Customer | alex@claimflow.demo | Customer123! |
+| Admin | admin@claimflow.demo | Admin123! |
+
+- Sample policy: **POL-2026-001**, comprehensive motor, with a ₹5,00,000 coverage amount.
+- **CLM-DEMO-1001**: fictional rear-bumper claim in submitted state.
+- **CLM-DEMO-1002**: fictional windshield claim in under-review state.
+- **CLM-DEMO-1003**: fictional front-bumper / headlamp claim in approved state for the pre-settlement gate demo.
+
+The seed command is idempotent: it creates missing demo records without resetting existing data. It calls db.create_all() for local convenience, including the saved-audit table.
 
 ## Tech stack
 
-| Layer | Technology | Why |
+| Layer | Technology | Purpose |
 |---|---|---|
-| Frontend | React + TypeScript + Vite | Typed components and quick local development |
-| UI | Custom CSS + Lucide icons | Lightweight responsive dashboard without a large UI framework |
-| Backend | Python + Flask | Small, explicit REST API and application factory |
-| ORM | Flask-SQLAlchemy | Relational models and constraints |
-| Authentication | Flask-JWT-Extended | Bearer-token authentication and role claims |
-| Database | SQLite locally; PostgreSQL in Docker | Easy setup with a production-oriented relational option |
-| Tests | pytest | API and business-rule regression tests |
-| Runtime | Gunicorn + Nginx + Docker Compose | Production-style process and reverse-proxy setup |
+| Frontend | React 19, TypeScript, Vite | Responsive claim dashboard and Lens workflow |
+| UI | Custom CSS, Lucide icons | Lightweight interface and visual feedback |
+| Backend | Python, Flask | REST API and application factory |
+| ORM | Flask-SQLAlchemy | Models, relationships and persistence |
+| Authentication | Flask-JWT-Extended | Bearer-token authentication |
+| Database | SQLite locally, PostgreSQL 17 in Compose | Relational claim and audit data |
+| AI extraction | OpenAI Responses API, strict JSON Schema | Candidate extraction only; no settlement decision |
+| PDF parsing | pypdf | Selectable-text PDF extraction |
+| Tests | pytest | API, workflow, extraction and settlement-rule tests |
+| Runtime | Gunicorn, Nginx, Docker Compose | Production-style local deployment |
 
 ## Architecture
 
-ClaimFlow is intentionally a **modular monolith**. One API owns the claim lifecycle and persists state in a relational database. The domain is split into users, policies, claims, claim history and idempotency records. Microservices would add operational complexity without helping this small application.
+ClaimFlow is intentionally a **modular monolith**. One Flask API owns authentication, claim lifecycle, settlement checks and persistence. The domain is split into users, policies, claims, claim history, idempotency records and saved settlement audit records. Splitting this small application into microservices would add operational complexity without a demonstrated need.
 
-See [`docs/architecture.md`](docs/architecture.md) for the entity model, request path, workflow diagram and production-hardening notes. See [`docs/api.md`](docs/api.md) for the endpoint reference.
+High-level request path:
+
+~~~mermaid
+flowchart TD
+    C[Customer or Admin] --> W[React + TypeScript]
+    W -->|JWT| A[Flask REST API]
+    A --> AU[Authentication and authorization]
+    A --> CL[Claims and workflow rules]
+    CL --> DB[(SQLite / PostgreSQL)]
+    W -->|PDF, image or pasted text with consent| EX[AI extraction proposal]
+    EX --> HV[Human verifies and confirms draft]
+    HV --> DA[Deterministic Decimal audit]
+    DA --> R[Waterfall, flags and questions]
+    DA -->|Explicit save only| SA[Saved audit snapshot]
+    SA --> DB
+    CL --> H[Append-only claim history]
+    H --> DB
+~~~
+
+Key engineering decisions:
+
+- **The API owns authorization.** Customer ownership and current database roles are checked by the backend; frontend visibility is not treated as a security boundary.
+- **Money is calculated deterministically.** Settlement figures are normalized and evaluated using Python Decimal arithmetic rather than floating-point calculations or an LLM response.
+- **Retries are safe.** Claim creation uses a client idempotency key and a canonical request hash. Reusing the same key with a different payload returns a conflict.
+- **Transitions are guarded.** Claim status updates follow an explicit state machine and use conditional updates to prevent two concurrent reviewers from both applying a transition from the same previous state.
+- **Settlement review is claim-scoped.** Audit calls use the claim's current policy and status context; saved snapshots are recomputed server-side.
+- **AI does not decide the outcome.** Extraction proposes candidate values; the person verifies the source and confirms the draft; deterministic business logic performs the arithmetic.
+- **Compose seeding is one-shot.** The seed service completes before the API starts, avoiding demo-data seeding from every API replica.
+
+See [docs/architecture.md](docs/architecture.md) for the architecture notes and [docs/api.md](docs/api.md) for the API reference.
 
 ## Run locally
 
 ### Prerequisites
 
-- Python 3.10 or newer (Python 3.12/3.13 recommended).
+- Python 3.10 or newer (Python 3.12 / 3.13 recommended).
 - Node.js 22.12 or newer and npm.
-- A terminal.
+- Git and a terminal.
+- An OpenAI API key only if you want to use AI document extraction. Manual entry and all three one-click audit scenarios work without it.
 
 ### 1. Start the backend
 
-From the repository root, optionally create the backend environment file before entering the backend folder:
+Run commands from the repository root unless the snippet changes directory.
 
-```bash
+Optionally create a local backend environment file:
+
+~~~bash
 # macOS / Linux
 cp backend/.env.example backend/.env
 
 # Windows PowerShell
 Copy-Item backend/.env.example backend/.env
+~~~
 
+Then create and activate the virtual environment:
+
+~~~bash
 cd backend
 python -m venv .venv
-```
 
-Activate the environment:
-
-```bash
 # macOS / Linux
 source .venv/bin/activate
 
 # Windows PowerShell
 .venv\Scripts\Activate.ps1
-```
+~~~
 
-When using the optional environment file, edit it and set different strong values for both secrets. The local demo defaults are not suitable for a public deployment.
+If PowerShell blocks script activation, run this in that terminal and retry activation:
 
-Install dependencies and initialise demo data:
+~~~powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\.venv\Scripts\Activate.ps1
+~~~
 
-```bash
+Install dependencies, seed the demo data and start the API:
+
+~~~bash
 python -m pip install --upgrade pip
 pip install -r requirements.txt
 python -m app.seed
-```
-
-Start the API:
-
-```bash
 python run.py
-```
+~~~
 
-The API is available at `http://localhost:5000`. A health check is available at `http://localhost:5000/api/health`. Claim incident dates are validated in `APP_TIMEZONE` (default: `Asia/Kolkata`) so the browser and API agree around midnight IST.
+The API is available at http://localhost:5000. Check http://localhost:5000/api/health for the API health response. Claim incident dates use APP_TIMEZONE, which defaults to Asia/Kolkata.
 
 ### 2. Start the frontend
 
 Open a second terminal from the repository root:
 
-```bash
+~~~bash
 cd frontend
 npm ci
 npm run dev
-```
+~~~
 
-Open `http://localhost:5173`. Vite proxies `/api` requests to the local Flask API.
+Open http://localhost:5173. Vite proxies /api requests to the local Flask API.
 
-### Optional AI document extraction
+### 3. Enable optional AI extraction
 
-To enable the document reader, add an OpenAI API key to `backend/.env`:
+Add the following to **backend/.env** for local development:
 
-```dotenv
+~~~dotenv
 OPENAI_API_KEY=your-backend-only-api-key
 OPENAI_MODEL=gpt-5.6
-```
+~~~
 
-For local development, this belongs in `backend/.env`. For Docker Compose, put the same variables in the repository-root `.env` file because Compose reads that file for environment substitution. Restart the Flask API after changing the environment file. Keep the key on the backend; never put it in Vite / frontend environment variables. The reader accepts selectable-text PDFs (up to 4 MB and 10 pages), PNG/JPG/WebP images (up to 4 MB), or pasted insurer email/SMS text. Scanned PDFs without selectable text are not supported; upload a clear image of a page instead. Image values are marked for visual verification because there is no local text layer for quote matching. The source is sent to the configured AI provider for extraction, but ClaimFlow does not save the uploaded source. Responses API response-object storage is disabled with `store=False`; the provider's applicable service terms and abuse-monitoring controls still apply. Redact unnecessary personal details first. Each extracted figure is a proposal, not evidence of correctness: text-source quotes are matched against the supplied text, image suggestions must be visually checked, and the user must confirm the draft before running the arithmetic engine. Manual entry and fictional demo scenarios work without an API key.
+Restart the Flask API after changing the file. Keep the key on the backend; never put it in Vite or frontend environment variables.
 
-### Demo accounts
+For Docker Compose, put these values in a repository-root **.env** file because Compose reads that file for environment substitution. The root .env.example documents the database and signing-secret variables; add OPENAI_API_KEY and OPENAI_MODEL there only when using the optional extractor.
 
-| Role | Email | Password |
-|---|---|---|
-| Customer | `alex@claimflow.demo` | `Customer123!` |
-| Admin | `admin@claimflow.demo` | `Admin123!` |
+The source is sent to the configured AI provider only after the user consents in the UI. ClaimFlow reads the upload in memory and does not save the source file or pasted text. Requests use Responses API store=false to disable response-object storage. This does not override the provider's applicable service terms or abuse-monitoring controls. Redact unnecessary personal details before submitting a document.
 
-Sample policy: `POL-2026-001` with a ₹5,00,000 coverage limit.
+### Local setup notes
 
-The demo seeds three fictional claims. `CLM-DEMO-1003` is already approved so the admin can open it and demonstrate the pre-settlement guardrail without first changing statuses. All seeded values are fictional.
-
-The seed command is idempotent: it creates missing demo records without resetting existing data.
+- The default local database is SQLite at the backend instance's configured database path.
+- Manual entry, fictional Lens scenarios and the claims workflow do not require an AI key.
+- The local seed command creates missing records but does not reset an existing database.
+- If you need a clean demo database, stop the backend and remove the local SQLite database file only after confirming that it contains no data you need.
 
 ## Run with Docker Compose
 
 From the repository root:
 
-```bash
+~~~bash
 docker compose up --build
-```
+~~~
 
-Open `http://localhost:8080`. Compose starts PostgreSQL, runs a one-shot `seed` service, then starts the API and Nginx frontend. Seeding is separate from API startup so scaling API containers does not run the demo seed concurrently.
+Open http://localhost:8080.
 
-For a production-like deployment, set `APP_ENV=production` and strong, distinct values (at least 32 characters) for `SECRET_KEY`, `JWT_SECRET_KEY` and `POSTGRES_PASSWORD` in a root `.env` file. The API refuses to start in production mode if either signing secret is missing, weak or identical. Never reuse the local Compose defaults in a public deployment.
+Compose starts:
+1. PostgreSQL 17.
+2. A one-shot seed service after PostgreSQL is healthy.
+3. The Flask / Gunicorn API after seeding completes.
+4. The Nginx-served frontend.
 
-## Saved reviews and policy-specific checks
+The PostgreSQL data is stored in the named Docker volume. To stop the services, use:
 
-After reviewing the arithmetic, the user can explicitly save a snapshot against the claim. The snapshot includes the entered amounts, deduction descriptions, enabled rule checks and deterministic result; the original uploaded PDF / pasted source is not stored. Users can reopen or delete snapshots. The local seed command runs `db.create_all()`, which creates the additional snapshot table in an existing local database; a production deployment should use a managed migration before release.
+~~~bash
+docker compose down
+~~~
 
-The optional part-depreciation check compares one entered replacement-part value and depreciation amount with the referenced 50% (specified rubber / nylon / plastic, tyres / tubes, batteries and airbags), 30% (fibre-glass) and nil (glass) rates. It is available only after the user confirms their own policy wording uses that schedule and is suppressed when Zero Depreciation is selected. The optional 75% TL/CTL check compares entered repair + retrieval estimate before taxes with the policy-schedule IDV only after the user confirms that this product uses that threshold. IRDAI's 2024 General Insurance Master Circular requires insurers to set and publish their own TL/CTL criteria, so 75% is not assumed to be universal. RTI prompts for endorsement review but never estimates an RTI payment.
+To also delete the local demo database volume and reset the Docker demo data, use the following only when you are sure you do not need that data:
+
+~~~bash
+docker compose down -v
+~~~
+
+### Production-like Compose configuration
+
+Set APP_ENV=production and strong, distinct values for SECRET_KEY, JWT_SECRET_KEY and POSTGRES_PASSWORD in the repository-root .env file. The application requires both signing secrets to be at least 32 characters and different from each other in production mode. Never reuse the committed local Compose defaults in a public deployment. Do not expose the seeded demo accounts or public demo passwords in a real deployment.
+
+## Policy-specific checks and important limitations
+
+The Lens includes narrow, opt-in reference checks. They are not universal rules and are run only when the user confirms that their own policy wording uses the relevant provision.
+
+### Part-depreciation reference check
+
+The optional reference schedule checks:
+- **50%** for specified rubber / nylon / plastic parts, tyres / tubes, batteries and airbags.
+- **30%** for fibre-glass components.
+- **0%** for glass parts.
+
+This is not a full motor-policy depreciation calculator. It does not implement every age / material depreciation rate or a separate painting-material formula. The base schedule comparison is suppressed when Zero Depreciation is selected because endorsement coverage, exclusions and limits vary by wording.
+
+### Total Loss / Constructive Total Loss reference check
+
+The optional 75% IDV check compares the user-entered repair plus retrieval estimate before taxes with 75% of the policy IDV. It is available only after the user confirms that the specific product's wording uses that threshold. It is not assumed to be universal; insurers set and publish their own TL / CTL criteria.
+
+### Return to Invoice
+
+Selecting RTI creates a prompt to review the endorsement where relevant. ClaimFlow does not calculate an RTI entitlement, decide that a claim is a total loss, or determine whether the endorsement applies.
+
+### What the audit does not decide
+
+- Whether a deduction is legally or contractually valid.
+- Whether an insurer has breached a policy or regulation.
+- Whether a claim should be approved, rejected or repudiated.
+- Whether a part, repair, labour item, GST amount or add-on is covered.
+- Whether a policy clause applies without reviewing the actual policy schedule and wording.
+
+For example, GST / tax, IDV / pro-rata, salvage and labour / painting rate-cap flags ask for an item-wise calculation and exact clause. A zero payout triggers a request for the formal decision and surveyor report; it does not assume repudiation. An audit flag is a prompt for human verification, not proof of wrongdoing.
 
 ## Grievance preparation
 
-The escalation pack prepares a clarification for the insurer's Grievance Redressal Officer (GRO), links to IRDAI Bima Bharosa, and summarises the Insurance Ombudsman prerequisites. The current user journey is preparation only: ClaimFlow does not file a complaint, decide legal eligibility or replace checking the latest official process. Review the official sources linked inside the pack before submitting.
+The escalation pack can prepare:
+- A neutral request for an item-wise written explanation addressed to the insurer's Grievance Redressal Officer (GRO).
+- Links to IRDAI Bima Bharosa and the Insurance Ombudsman process.
+- A nil-payout checklist and indicative date reminders.
+- Copy, email and print-to-PDF options.
 
-## Run tests
+This is preparation only. ClaimFlow does not send or file a complaint, determine legal eligibility, act as legal advice or replace checking the latest official process and applicable deadlines.
+
+## Run tests and build
+
+### Backend tests
 
 From the repository root:
 
-```bash
+~~~bash
 cd backend
-
 python -m pip install -r requirements-dev.txt
 pytest -q
-```
+~~~
 
-The test suite covers:
+The test suite covers authentication, claim creation and validation, ownership / role boundaries, idempotent submissions, status transitions, settlement arithmetic and deduction checks, optional motor-rule checks, document extraction validation and source evidence handling, saved snapshot permissions, and pre-settlement review requirements.
 
-- Successful and unsuccessful authentication.
-- Customer claim creation and generated history.
-- Positive amount, incident-date and coverage validation.
-- Policy ownership checks.
-- Idempotent retries and key/payload conflicts.
-- Cross-customer claim access prevention.
-- Customer/admin role boundaries.
-- Valid and invalid status transitions.
-- Mandatory rejection reasons and audit history.
+### Frontend production build
 
-Build the frontend:
+From the repository root:
 
-```bash
+~~~bash
 cd frontend
 npm ci
 npm run build
-```
+~~~
+
+### Continuous integration
+
+GitHub Actions runs on pushes and pull requests targeting main. It installs the backend test dependencies and runs pytest with Python 3.13, then runs npm ci and the frontend production build with Node.js 22.
+
+Workflow: [GitHub Actions — CI](https://github.com/Anvith-Kanchan/Claimflow/actions/workflows/ci.yml).
 
 ## Claim lifecycle
 
-```text
+~~~text
 submitted -> under_review -> approved -> settled
                           \-> rejected
-```
+~~~
 
-The API owns the transition rules. A customer cannot approve their own claim. A rejected or settled claim is terminal in this demo workflow. Rejection requires a reason, which is stored in the claim history.
+The API owns the transition rules. A customer cannot approve their own claim. A rejected or settled claim is terminal in this demo workflow. Rejection requires a reason of at least 10 characters, which is stored in claim history. Moving an approved claim to settled additionally requires the pre-settlement review described above.
 
 ## API at a glance
 
+Base URL in local development: http://localhost:5000/api
+
+All authenticated endpoints require an Authorization: Bearer access-token header.
+
 | Method | Endpoint | Access | Description |
 |---|---|---|---|
-| `POST` | `/api/auth/login` | Public | Sign in and receive a JWT |
-| `GET` | `/api/auth/me` | Authenticated | Get the current account |
-| `GET` | `/api/policies` | Authenticated | List visible policies |
-| `POST` | `/api/claims` | Customer | Submit a claim |
-| `GET` | `/api/claims` | Authenticated | List visible claims; supports filters and pagination |
-| `GET` | `/api/claims/{id}` | Owner/Admin | Get claim details |
-| `GET` | `/api/claims/{id}/history` | Owner/Admin | Get the activity trail |
-| `POST` | `/api/claims/{id}/settlement-audit` | Owner/Admin | Reconcile settlement figures and surface evidence questions |
-| `POST` | `/api/claims/{id}/settlement-extraction` | Owner/Admin | Extract a candidate draft from PDF / image / pasted text (AI key required) |
-| `POST` / `GET` / `DELETE` | `/api/claims/{id}/settlement-audits` | Owner/Admin | Explicitly save, list or delete audit snapshots |
-| `PATCH` | `/api/claims/{id}/status` | Admin | Apply an allowed status transition |
+| GET | /health | Public | API health check |
+| POST | /auth/login | Public | Sign in and receive a JWT |
+| GET | /auth/me | Authenticated | Get the current account |
+| GET | /policies | Customer / Admin | List visible policies |
+| POST | /claims | Customer | Submit a claim |
+| GET | /claims | Authenticated | List visible claims; supports status, q, page and per_page |
+| GET | /claims/{id} | Owner / Admin | Get claim details |
+| GET | /claims/{id}/history | Owner / Admin | Get the activity trail |
+| POST | /claims/{id}/settlement-audit | Owner / Admin | Reconcile settlement figures and surface evidence questions |
+| POST | /claims/{id}/settlement-extraction | Owner / Admin | Extract a candidate draft from PDF / image / pasted text; AI key required |
+| POST / GET / DELETE | /claims/{id}/settlement-audits | Owner / Admin | Explicitly save, list or delete audit snapshots |
+| PATCH | /claims/{id}/status | Admin | Apply an allowed status transition; settlement has an additional review gate |
 
-Full request and response details are in [`docs/api.md`](docs/api.md).
+Full request / response shapes, limits and error codes are documented in [docs/api.md](docs/api.md).
 
-## Engineering decisions worth discussing
+## Security, privacy and deployment boundaries
 
-1. **Authorization lives in the API.** The frontend hides admin controls for customers, but every privileged operation is independently checked by the backend. Customer access to another customer's claim returns `404` rather than confirming that the claim exists.
-2. **Business rules are explicit.** A claim must belong to an active policy owned by the customer, have a positive amount, not exceed coverage and have a valid incident date.
-3. **Retries do not create duplicate claims.** The client supplies an idempotency key. The API stores a canonical request hash and enforces uniqueness per user. Reusing the key with a different payload returns `409 Conflict`.
-4. **Status changes are auditable.** Every transition records the previous and next state, actor, timestamp and optional note in a separate history table.
-5. **Keep the deployment proportional.** A modular monolith is the simplest architecture that meets this project's requirements. Future scale can be addressed with measured bottleneck analysis, not premature service splitting.
+ClaimFlow has deliberate demo safeguards, but it is not production-ready:
+
+- Production startup validates that SECRET_KEY and JWT_SECRET_KEY are present, strong and distinct.
+- The backend runs behind Gunicorn in Docker; the frontend is served by Nginx with security headers.
+- Customers cannot read another customer's claim; inaccessible claims return 404.
+- The application checks the current database role for privileged actions.
+- Uploaded source documents and pasted text are processed for extraction but are not persisted by ClaimFlow.
+- Saved review snapshots retain structured settlement figures and outputs only, not source documents.
+- The demo stores its JWT in browser local storage for simplicity. A production system should use secure HttpOnly / SameSite cookies or a backend-for-frontend, along with refresh-token rotation and revocation.
+- A production deployment also needs managed secrets, database migrations, rate limiting, malware-scanned uploads, retention policies, structured observability, backups, privacy controls, threat modelling and deployment-specific review.
+
+Do not deploy the public demo credentials or local secret defaults to a public environment.
 
 ## Known limitations and next steps
 
-This is a portfolio MVP, not a production insurance platform. Deliberate next steps include:
+This is a portfolio / buildathon MVP, not a live insurance platform. Deliberate next steps include:
 
-- Add database migrations with Flask-Migrate/Alembic.
-- Move browser authentication to secure HttpOnly/SameSite cookies or a backend-for-frontend, then add refresh-token rotation, token revocation and rate limiting.
-- Continue hardening concurrent workflows and add transaction-level concurrency tests.
-- Add secure document upload with file type checks, size limits and malware scanning.
-- Add structured logs, correlation IDs, metrics and audit retention policies.
-- Add stronger field-level permissions, privacy controls and automated security tests.
-- Add end-to-end browser tests and a deployed demo with managed secrets.
+- Add database migrations with Flask-Migrate / Alembic; local seeding currently uses db.create_all().
+- Replace local-storage JWT handling with a secure cookie or backend-for-frontend design, then add refresh-token rotation, revocation and rate limiting.
+- Add end-to-end browser tests for the complete customer and admin journeys.
+- Add secure document upload workflows with malware scanning if source retention is ever introduced.
+- Add structured logs, correlation IDs, metrics, backup / restore procedures and audit-retention policies.
+- Expand policy-specific calculations only when backed by exact policy wording and tests.
+- Add deployment-specific security review and privacy controls before handling real policyholder information.
+
+## Repository map
+
+~~~text
+.
+├── backend/
+│   ├── app/
+│   │   ├── document_extraction.py   # Consent-based AI extraction proposal
+│   │   ├── models.py                # Users, policies, claims and audit records
+│   │   ├── routes.py                # Auth, claim and settlement API
+│   │   ├── seed.py                  # Fictional demo users and claims
+│   │   └── settlement_audit.py      # Deterministic settlement calculations
+│   ├── tests/                       # API, workflow, extraction and audit tests
+│   ├── requirements.txt
+│   └── requirements-dev.txt
+├── frontend/
+│   └── src/
+│       ├── App.tsx
+│       ├── SettlementAuditLauncher.tsx
+│       ├── SettlementDocumentExtractor.tsx
+│       └── EscalationPack.tsx
+├── docs/
+│   ├── api.md
+│   ├── architecture.md
+│   └── industry-problem.md
+├── docker-compose.yml
+└── README.md
 
 ## License
 
-MIT. See [`LICENSE`](LICENSE).
+MIT. See [LICENSE](LICENSE).
