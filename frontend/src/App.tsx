@@ -5,7 +5,7 @@ import {
   ChevronDown, CircleHelp, Clock3, FileCheck2, FileText, Filter,
   LayoutDashboard, LogOut, Menu, Plus, Search, ShieldCheck, Sparkles, X,
 } from 'lucide-react';
-import { ApiError, api, getToken, saveToken } from './api';
+import { ApiError, api, saveToken } from './api';
 import type { Claim, ClaimHistoryEvent, ClaimStatus, PaginatedClaims, Policy, User, SettlementAuditInput, SettlementAuditResult } from './types';
 import SettlementAuditLauncher from './SettlementAuditLauncher';
 

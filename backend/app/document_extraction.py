@@ -72,7 +72,7 @@ EXTRACTION_SCHEMA = {
                                     "evidence": {"type": "string"}
                                 },
                                 "required": ["value", "page", "evidence"],
-                                "additionalProperties": false
+                                "additionalProperties": False
                             }
                         },
                     },

@@ -119,13 +119,11 @@ def upgrade():
 
 
 def downgrade():
-    for table_name in (
-        "settlement_audit_records",
-        "idempotency_records",
-        "claim_history",
-        "claims",
-        "policies",
-        "users",
-    ):
-        if table_name in _tables():
-            op.drop_table(table_name)
+    # This revision can also adopt an existing db.create_all() prototype DB.
+    # It cannot safely identify which tables pre-dated this revision, so an
+    # automatic downgrade could destroy user/demo data. Restore a verified
+    # backup explicitly instead of dropping the claims schema.
+    raise RuntimeError(
+        "The compatibility initial migration is intentionally irreversible; "
+        "restore a verified database backup to roll back."
+    )
