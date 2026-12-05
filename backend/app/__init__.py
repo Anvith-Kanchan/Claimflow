@@ -42,7 +42,7 @@ def create_app(test_config: dict | None = None) -> Flask:
         JSON_SORT_KEYS=False,
         MAX_CONTENT_LENGTH=5 * 1024 * 1024,
         OPENAI_API_KEY=os.getenv("OPENAI_API_KEY"),
-        OPENAI_MODEL=os.getenv("OPENAI_MODEL", "gpt-5.5"),
+        OPENAI_MODEL=os.getenv("OPENAI_MODEL", "gpt-5.6"),
     )
     if test_config:
         app.config.update(test_config)
