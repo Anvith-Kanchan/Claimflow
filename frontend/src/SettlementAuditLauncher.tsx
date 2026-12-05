@@ -72,6 +72,30 @@ function SeverityIcon({ severity }: { severity: string }) {
   return <Info size={17} />;
 }
 
+
+function SettlementWaterfall({ result }: { result: SettlementAuditResult }) {
+  const totals = result.totals;
+  const rows = [
+    { label: 'Garage invoice', value: numberValue(totals.garage_invoice), tone: 'invoice' },
+    { label: 'Surveyor assessment', value: numberValue(totals.surveyor_assessed), tone: 'assessment' },
+    { label: 'Itemised deductions', value: numberValue(totals.itemised_deductions), tone: 'deductions' },
+    { label: 'Calculated payout', value: numberValue(totals.calculated_payout), tone: 'calculated' },
+    { label: 'Actual payout', value: numberValue(totals.actual_payout), tone: 'actual' },
+    { label: 'Unexplained difference', value: Math.abs(numberValue(totals.unexplained_difference)), tone: 'unexplained' },
+  ];
+  const scale = Math.max(...rows.map(row => row.value), 1);
+
+  return <section className="audit-waterfall">
+    <div className="audit-waterfall-heading"><strong>Rupee waterfall</strong><span>Invoice → assessment → deductions → payout</span></div>
+    {rows.map(row => <div className="audit-waterfall-row" key={row.label}>
+      <span>{row.label}</span>
+      <div className="audit-waterfall-track"><div className={`audit-waterfall-bar audit-waterfall-${row.tone}`} style={{ width: `${Math.max(row.value / scale * 100, row.value > 0 ? 1 : 0)}%` }} /></div>
+      <strong>{currency.format(row.value)}</strong>
+    </div>)}
+    <p>Bar lengths compare amounts on the same scale. They show arithmetic only; coverage and policy treatment still depend on the actual wording.</p>
+  </section>;
+}
+
 type Scenario = 'zero-dep' | 'gap' | 'repudiation';
 
 export default function SettlementAuditLauncher({ initialClaim, embedded = false, onReviewComplete }: {
@@ -406,6 +430,7 @@ export default function SettlementAuditLauncher({ initialClaim, embedded = false
       <aside className="audit-results-card">
         {!result ? <div className="audit-empty-result"><div className="audit-empty-result-icon"><FileSearch size={25} /></div><span className="eyebrow">02 / REVIEW RESULTS</span><h3>Your settlement picture will appear here.</h3><p>Run the review to reconcile the numbers and surface missing explanations or add-on/deduction combinations worth checking.</p><div className="audit-empty-note"><ShieldCheck size={17} /><span>Evidence-first, not verdict-first. A flag is a question to verify against the policy wording—not proof of wrongdoing.</span></div></div> : <>
           <div className="audit-results-header"><div><span className="eyebrow">02 / REVIEW RESULTS</span><h3>Settlement snapshot</h3></div><span className="audit-result-chip"><CheckCircle2 size={13} /> Reviewed</span></div>
+          <SettlementWaterfall result={result} />
           <div className="audit-metric-list">
             <div><span>Garage invoice</span><strong>{currency.format(numberValue(result.totals.garage_invoice))}</strong></div>
             <div><span>Surveyor assessment</span><strong>{currency.format(numberValue(result.totals.surveyor_assessed))}</strong></div>
