@@ -13,6 +13,8 @@ flowchart TD
     CL --> VA[Validation and transition rules]
     VA --> DB[(PostgreSQL / SQLite)]
     W -->|PDF, image or pasted text, consented| EX[AI extraction proposal]
+    W -->|Policy PDF or pasted wording| PC[Local keyword passage retrieval]
+    PC --> UI[Candidate excerpts for human review]
     EX --> HV[Human confirms extracted fields]
     HV --> DA[Deterministic Decimal settlement audit]
     DA --> UI[Evidence flags and clarification pack]
@@ -67,6 +69,8 @@ This repository is a learning/demo application, not an insurance production syst
 ## ClaimFlow Lens: evidence-to-resolution workflow
 
 The Lens remains claim-scoped and uses the same authenticated claim detail as the original workflow. Its optional extraction module reads selectable-text PDFs, PNG/JPG/WebP images or pasted insurer messages in memory, sends the text to the configured AI provider only after user consent, and requests strict JSON Schema output with Responses API storage disabled. Text-PDF and pasted-text candidates carry a source excerpt and page marker; a local check verifies the excerpt exists in the supplied text and contains the proposed amount. Image candidates require explicit visual verification because no local text layer is available. Neither check proves the model selected the right financial line. The user explicitly confirms and applies the draft before the audit endpoint receives it.
+
+The optional Policy Clause Finder accepts selectable-text policy PDFs or pasted wording and performs local keyword retrieval against each entered deduction category and reason. It returns candidate excerpts, detected headings, matched terms and PDF page numbers. It does not use an AI provider, embeddings or external policy database; it does not persist the source or infer coverage. A missing candidate is not proof that a policy clause is absent. This retrieval step is separate from the deterministic financial audit and does not automatically populate a clause reference.
 
 The business calculation stays in `backend/app/settlement_audit.py` and uses `Decimal` arithmetic. It does not call an LLM and does not decide policy coverage. Optional part depreciation and TL/CTL checks run only after the user confirms that their policy wording uses the relevant schedule or threshold. RTI is a follow-up prompt only. Three one-click, fictional figure presets support the demo without requiring a document or API key.
 
