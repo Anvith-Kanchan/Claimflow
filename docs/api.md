@@ -102,19 +102,19 @@ For PDF, send `multipart/form-data` with a `file` field. The MVP accepts selecta
 
 | Method | Endpoint | Access | Purpose |
 |---|---|---|---|
-| POST | \`/claims/{id}/policy-clause-review\` | Claim owner / admin | Retrieve candidate policy passages for the currently entered deduction categories |
+| POST | `/claims/{id}/policy-clause-review` | Claim owner / admin | Retrieve candidate policy passages for the currently entered deduction categories |
 
 This lookup is separate from AI settlement extraction and does **not** require an OpenAI API key. It accepts either:
 
-- JSON with \`source_text\`, optional \`source_name\`, and a \`deductions\` array.
-- Multipart form data with a selectable-text \`file\` PDF and a \`deductions\` form field containing JSON.
+- JSON with `source_text`, optional `source_name`, and a `deductions` array.
+- Multipart form data with a selectable-text `file` PDF and a `deductions` form field containing JSON.
 
 Example JSON request:
 
-\`\`\`json
+```json
 {
   "source_name": "motor-policy-wording.txt",
-  "source_text": "SECTION I — DEPRECIATION\\nDepreciation on replaced parts is subject to the schedule and applicable endorsements.",
+  "source_text": "SECTION I — DEPRECIATION\nDepreciation on replaced parts is subject to the schedule and applicable endorsements.",
   "deductions": [
     {
       "type": "depreciation",
@@ -123,11 +123,11 @@ Example JSON request:
     }
   ]
 }
-\`\`\`
+```
 
 The PDF path accepts files up to 4 MB and 10 pages, provided the PDF contains selectable text. Pasted / extracted text is limited to 30,000 characters. Scanned PDFs, image uploads and OCR are not supported by this endpoint.
 
-The implementation uses local, explainable keyword matching over the supplied text. It returns up to three candidate excerpts per deduction with page numbers (for PDFs), detected headings and matched terms. Results use \`candidate_passages_found\` or \`no_candidate_found\`; these are retrieval statuses, not coverage findings. The lookup does not use embeddings, a language model, external provider processing or a policy database. The source is processed in memory and is not saved by ClaimFlow. The candidate excerpts are not automatically inserted into the settlement audit's policy-clause field.
+The implementation uses local, explainable keyword matching over the supplied text. It returns up to three candidate excerpts per deduction with page numbers (for PDFs), detected headings and matched terms. Results use `candidate_passages_found` or `no_candidate_found`; these are retrieval statuses, not coverage findings. The lookup does not use embeddings, a language model, external provider processing or a policy database. The source is processed in memory and is not saved by ClaimFlow. The candidate excerpts are not automatically inserted into the settlement audit's policy-clause field.
 
 A missing candidate does not establish that the policy has no applicable clause. Users must review the complete clause, definitions, schedule, add-ons, endorsements, exclusions and claim facts. The feature does not decide whether a deduction is valid, payable, lawful or covered.
 
