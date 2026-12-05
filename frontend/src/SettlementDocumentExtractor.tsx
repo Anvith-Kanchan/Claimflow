@@ -229,9 +229,9 @@ export default function SettlementDocumentExtractor({ claimId, onApply }: {
       <div className="extraction-result-heading"><strong>Extraction draft</strong><span>{draft.source_name} · {draft.document_type.replaceAll('_', ' ')}</span></div>
       <p className="extraction-warning">AI suggestions only. Check every value against the original document. ClaimFlow has not run the arithmetic yet. {draft.source_verification_mode === 'visual_review' ? 'Image quotes cannot be matched to a local text layer; visually verify every field using the preview.' : 'Text quotes are matched to the supplied text, but that does not prove the correct line was selected.'}</p>
       <div className="extraction-evidence-list">
-        <EvidenceLine label="Garage invoice" {...draft.fields.garage_invoice} visualSource={draft.source_verification_mode === 'visual_review'} />
-        <EvidenceLine label="Surveyor assessment" {...draft.fields.assessed_amount} visualSource={draft.source_verification_mode === 'visual_review'} />
-        <EvidenceLine label="Actual payout" {...draft.fields.actual_payout} visualSource={draft.source_verification_mode === 'visual_review'} />
+        <EvidenceLine label="Garage invoice" value={draft.fields.garage_invoice.value} page={draft.fields.garage_invoice.page} evidence={draft.fields.garage_invoice.evidence} verified={draft.fields.garage_invoice.evidence_verified} visualSource={draft.source_verification_mode === 'visual_review'} />
+        <EvidenceLine label="Surveyor assessment" value={draft.fields.assessed_amount.value} page={draft.fields.assessed_amount.page} evidence={draft.fields.assessed_amount.evidence} verified={draft.fields.assessed_amount.evidence_verified} visualSource={draft.source_verification_mode === 'visual_review'} />
+        <EvidenceLine label="Actual payout" value={draft.fields.actual_payout.value} page={draft.fields.actual_payout.page} evidence={draft.fields.actual_payout.evidence} verified={draft.fields.actual_payout.evidence_verified} visualSource={draft.source_verification_mode === 'visual_review'} />
         {draft.deductions.map((item, index) => <EvidenceLine key={index} label={`Deduction: ${item.type.replaceAll('_', ' ')}`} value={item.amount} page={item.page} evidence={item.evidence} verified={item.evidence_verified} visualSource={draft.source_verification_mode === 'visual_review'} />)}
       </div>
       {!!draft.warnings.length && <ul className="extraction-warning-list">{draft.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>}
