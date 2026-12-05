@@ -142,6 +142,27 @@ def _evidence_contains_amount(evidence: str, amount: str) -> bool:
     return False
 
 
+def read_image_mime(image_bytes: bytes, filename: str) -> str:
+    """Validate a supported raster image by extension and file signature."""
+    suffix = filename.lower().rsplit(".", 1)[-1] if "." in filename else ""
+    signatures = {
+        "png": (b"\\x89PNG\\r\\n\\x1a\\n", "image/png"),
+        "jpg": (b"\\xff\\xd8\\xff", "image/jpeg"),
+        "jpeg": (b"\\xff\\xd8\\xff", "image/jpeg"),
+        "webp": (None, "image/webp"),
+    }
+    if suffix not in signatures:
+        raise DocumentExtractionError("Upload a PDF, PNG, JPG or WebP image.")
+    signature, mime_type = signatures[suffix]
+    if signature is not None and not image_bytes.startswith(signature):
+        raise DocumentExtractionError("The file content does not match its image extension.")
+    if suffix == "webp" and not (image_bytes[:4] == b"RIFF" and image_bytes[8:12] == b"WEBP"):
+        raise DocumentExtractionError("The file content does not match its WebP extension.")
+    if not image_bytes:
+        raise DocumentExtractionError("The image file is empty.")
+    return mime_type
+
+
 def read_pdf_pages(pdf_bytes: bytes, filename: str) -> list[dict[str, Any]]:
     """Extract text from a small, selectable-text PDF without saving it to disk."""
     if not filename.lower().endswith(".pdf") or not pdf_bytes.startswith(b"%PDF"):
