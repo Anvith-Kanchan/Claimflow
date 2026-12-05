@@ -9,6 +9,7 @@ import type { Claim, SettlementAuditInput, SettlementAuditResult, SavedSettlemen
 import './settlement.css';
 import EscalationPack from './EscalationPack';
 import SettlementDocumentExtractor from './SettlementDocumentExtractor';
+import PolicyClauseFinder from './PolicyClauseFinder';
 
 const currency = new Intl.NumberFormat('en-IN', {
   style: 'currency', currency: 'INR', maximumFractionDigits: 0,
@@ -428,6 +429,11 @@ export default function SettlementAuditLauncher({ initialClaim, embedded = false
           </div>)}
            {!deductions.length && <div className="audit-empty-lines">No deductions entered. Add a line if the insurer has withheld an amount.</div>}
         </div>
+
+        {selectedClaim && <PolicyClauseFinder
+          claimId={selectedClaim.id}
+          deductions={deductions.map(({ type, reason, policy_clause }) => ({ type, reason, policy_clause }))}
+        />}
 
         <div className="audit-subheading audit-cover-heading"><div><strong>What add-ons are on your policy?</strong><span>Select only what your policy schedule actually shows.</span></div></div>
         <div className="audit-addon-list">

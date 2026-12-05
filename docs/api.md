@@ -98,6 +98,39 @@ The endpoint requires `OPENAI_API_KEY` on the backend. For pasted text, send JSO
 
 For PDF, send `multipart/form-data` with a `file` field. The MVP accepts selectable-text PDFs up to 4 MB, 10 pages and 30,000 extracted characters, plus PNG/JPG/WebP images up to 4 MB. Scanned-image PDFs are not supported; upload a clear image of the page instead. Images are sent as vision input and the response is marked `source_verification_mode: visual_review`; candidate quote text cannot be locally matched to an image, so the user must visually verify it. Text-based sources are marked `text_match` and quoted amounts are checked against the supplied text. The user must explicitly consent to provider processing in the UI. The source is read in memory and is not stored by ClaimFlow. Requests use Responses API `store: false` to disable response-object storage; this does not override the provider's applicable abuse-monitoring and service data policies. The model returns a strict JSON Schema draft with source quotes and page markers. ClaimFlow verifies that a quoted excerpt exists in the source text and contains the extracted amount, but this is not proof that the model selected the correct line. Values require human confirmation before applying them to the review form. The deterministic audit remains a separate call.
 
+## Policy clause evidence lookup
+
+| Method | Endpoint | Access | Purpose |
+|---|---|---|---|
+| POST | `/claims/{id}/policy-clause-review` | Claim owner / admin | Retrieve candidate policy passages for the currently entered deduction categories |
+
+This lookup is separate from AI settlement extraction and does **not** require an OpenAI API key. It accepts either:
+
+- JSON with `source_text`, optional `source_name`, and a `deductions` array.
+- Multipart form data with a selectable-text `file` PDF and a `deductions` form field containing JSON.
+
+Example JSON request:
+
+```json
+{
+  "source_name": "motor-policy-wording.txt",
+  "source_text": "SECTION I — DEPRECIATION\nDepreciation on replaced parts is subject to the schedule and applicable endorsements.",
+  "deductions": [
+    {
+      "type": "depreciation",
+      "reason": "Depreciation applied to replacement parts",
+      "policy_clause": ""
+    }
+  ]
+}
+```
+
+The PDF path accepts files up to 4 MB and 10 pages, provided the PDF contains selectable text. Pasted / extracted text is limited to 30,000 characters. Scanned PDFs, image uploads and OCR are not supported by this endpoint.
+
+The implementation uses local, explainable keyword matching over the supplied text. It returns up to three candidate excerpts per deduction with page numbers (for PDFs), detected headings and matched terms. Results use `candidate_passages_found` or `no_candidate_found`; these are retrieval statuses, not coverage findings. The lookup does not use embeddings, a language model, external provider processing or a policy database. The source is processed in memory and is not saved by ClaimFlow. The candidate excerpts are not automatically inserted into the settlement audit's policy-clause field.
+
+A missing candidate does not establish that the policy has no applicable clause. Users must review the complete clause, definitions, schedule, add-ons, endorsements, exclusions and claim facts. The feature does not decide whether a deduction is valid, payable, lawful or covered.
+
 ## Saved settlement audit snapshots
 
 | Method | Endpoint | Access | Purpose |
