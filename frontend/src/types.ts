@@ -153,6 +153,16 @@ export interface PolicyClauseCandidate {
   excerpt: string;
   matched_terms: string[];
   term_match_count: number;
+  relationship_tags: string[];
+  clause_references: string[];
+}
+
+export interface PolicyClauseContext {
+  page: number | null;
+  heading: string;
+  excerpt: string;
+  relationship_tags: string[];
+  clause_references: string[];
 }
 
 export interface PolicyClauseFinding {
@@ -163,12 +173,14 @@ export interface PolicyClauseFinding {
   declared_policy_clause: string;
   status: 'candidate_passages_found' | 'no_candidate_found';
   candidates: PolicyClauseCandidate[];
+  related_context: PolicyClauseContext[];
 }
 
 export interface PolicyClauseReview {
   source_name: string;
   source_is_not_saved: true;
-  processing: 'local_keyword_retrieval';
+  processing: 'hybrid_lexical_rrf';
+  retrieval_methods: string[];
   requires_human_review: true;
   notice: string;
   deductions: PolicyClauseFinding[];

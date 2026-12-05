@@ -31,7 +31,7 @@ def test_policy_review_returns_category_specific_passages_with_page_references()
 
     depreciation, deductible = result["deductions"]
     assert result["source_is_not_saved"] is True
-    assert result["processing"] == "local_keyword_retrieval"
+    assert result["processing"] == "hybrid_lexical_rrf"
     assert depreciation["status"] == "candidate_passages_found"
     assert depreciation["candidates"][0]["page"] == 2
     assert "SECTION I — DEPRECIATION" == depreciation["candidates"][0]["heading"]
@@ -186,3 +186,46 @@ def test_policy_clause_endpoint_rejects_oversized_pdf(client, customer_headers):
         headers=customer_headers,
     )
     assert response.status_code == 413
+
+
+def test_hybrid_retrieval_finds_synonym_and_surfaces_exclusions_and_endorsements():
+    pages = [
+        {"page": 2, "text": (
+            "SECTION I — DEPRECIATION\n"
+            "Age deduction for replacement parts is applied unless the insured has purchased a waiver.\n\n"
+            "SECTION II — EXCLUSIONS\n"
+            "Wear and tear and gradual deterioration are not covered under this policy.\n\n"
+            "ENDORSEMENT — ZERO DEPRECIATION\n"
+            "The depreciation waiver applies only to eligible parts and remains subject to the exclusions and limits in this endorsement.\n\n"
+            "POLICY SCHEDULE\n"
+            "The selected add-ons and applicable limits are listed in the policy schedule."
+        )}
+    ]
+    result = build_policy_clause_review(
+        pages,
+        [{"type": "depreciation", "reason": "Age deduction on replacement parts"}],
+    )
+    finding = result["deductions"][0]
+    assert result["processing"] == "hybrid_lexical_rrf"
+    assert "reciprocal_rank_fusion" in result["retrieval_methods"]
+    assert finding["status"] == "candidate_passages_found"
+    assert any("age deduction" in item["excerpt"].lower() for item in finding["candidates"])
+    tags = {tag for item in finding["related_context"] for tag in item["relationship_tags"]}
+    assert "exclusion_or_limitation" in tags
+    assert "endorsement_or_add_on" in tags
+    assert "schedule_or_information_sheet" in tags
+
+
+def test_clause_reference_and_cross_reference_are_exposed_for_context():
+    result = build_policy_clause_review(
+        [{"page": 4, "text": (
+            "SECTION V — CONDITIONS\n"
+            "This benefit is subject to Clause 7.2 and must be read with Endorsement No. OD-4. "
+            "The insured must notify the insurer promptly."
+        )}],
+        [{"type": "other", "reason": "benefit subject to clause 7.2"}],
+    )
+    item = result["deductions"][0]
+    assert item["candidates"]
+    assert "cross_reference" in item["candidates"][0]["relationship_tags"]
+    assert any("7.2" in ref for ref in item["candidates"][0]["clause_references"])

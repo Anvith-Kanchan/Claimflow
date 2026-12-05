@@ -18,7 +18,7 @@ The product is designed around one principle: **make every rupee explainable wit
 | Frontend | React 19, TypeScript, Vite |
 | Backend | Python, Flask, SQLAlchemy |
 | Persistence | SQLite locally; PostgreSQL in Docker Compose |
-| Policy evidence step | Local keyword retrieval of candidate policy passages; no external API key |
+| Policy evidence step | Hybrid lexical retrieval (synonyms, BM25-style ranking, RRF and related context); no external API key |
 | AI-assisted step | Optional, consent-based settlement-document extraction into a reviewable draft |
 | Calculation step | Deterministic server-side settlement audit using Decimal arithmetic |
 | Tests | pytest, TypeScript/Vite production build, GitHub Actions CI |
@@ -419,6 +419,8 @@ Full request / response shapes, limits and error codes are documented in [docs/a
 
 ## Security, privacy and deployment boundaries
 
+A demo/staging deployment runbook is available in [docs/deployment.md](docs/deployment.md). It includes an optional Caddy HTTPS reverse proxy profile for a single-host Docker Compose deployment. This is not a production certification; read the demo-account and data warnings before sharing a public URL.
+
 ClaimFlow has deliberate demo safeguards, but it is not production-ready:
 
 - Production startup validates that SECRET_KEY and JWT_SECRET_KEY are present, strong and distinct.
@@ -443,6 +445,7 @@ This is a portfolio / buildathon MVP, not a live insurance platform. Deliberate 
 - Add structured logs, correlation IDs, metrics, backup / restore procedures and audit-retention policies.
 - Expand policy-specific calculations only when backed by exact policy wording and tests.
 - Add deployment-specific security review and privacy controls before handling real policyholder information.
+- Validate policy retrieval with a labelled set of real policy passages and human relevance judgements before claiming semantic accuracy.
 
 ## Repository map
 
@@ -452,7 +455,7 @@ This is a portfolio / buildathon MVP, not a live insurance platform. Deliberate 
 │   ├── app/
 │   │   ├── document_extraction.py   # Consent-based AI extraction proposal
 │   │   ├── models.py                # Users, policies, claims and audit records
-│   │   ├── policy_clause_review.py  # Local policy-passage retrieval
+│   │   ├── policy_clause_review.py  # Hybrid lexical retrieval and context links
 │   │   ├── routes.py                # Auth, claim and settlement API
 │   │   ├── seed.py                  # Fictional demo users and claims
 │   │   └── settlement_audit.py      # Deterministic settlement calculations
@@ -470,7 +473,10 @@ This is a portfolio / buildathon MVP, not a live insurance platform. Deliberate 
 │   ├── api.md
 │   ├── architecture.md
 │   ├── industry-problem.md
-│   └── demo-and-validation.md
+│   ├── demo-and-validation.md
+│   ├── deployment.md
+│   └── user-validation-worksheet.md
+├── Caddyfile
 ├── docker-compose.yml
 └── README.md
 
