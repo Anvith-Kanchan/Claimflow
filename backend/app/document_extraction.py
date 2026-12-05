@@ -148,7 +148,7 @@ def read_image_mime(image_bytes: bytes, filename: str) -> str:
     signatures = {
         "png": (b"\x89PNG\r\n\x1a\n", "image/png"),
         "jpg": (b"\xff\xd8\xff", "image/jpeg"),
-        "jpeg": (b"\\xff\\xd8\\xff", "image/jpeg"),
+        "jpeg": (b"\xff\xd8\xff", "image/jpeg"),
         "webp": (None, "image/webp"),
     }
     if suffix not in signatures:
