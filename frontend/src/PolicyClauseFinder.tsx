@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { BookOpenCheck, FileSearch, FileText, Search, ShieldCheck } from 'lucide-react';
+import { BookOpenCheck, FileSearch, FileText, Search, ShieldCheck, Link2, AlertTriangle } from 'lucide-react';
 import { api, ApiError } from './api';
 import type { PolicyClauseReview as PolicyClauseReviewResult } from './types';
 import './policy-clause.css';
@@ -100,13 +100,13 @@ export default function PolicyClauseFinder({
       <div className="policy-clause-icon"><BookOpenCheck size={17} /></div>
       <div>
         <strong>Policy Clause Finder</strong>
-        <span>Find passages worth checking against each entered deduction.</span>
+        <span>Find likely passages and related exclusions, endorsements and conditions.</span>
       </div>
     </div>
 
     <div className="policy-clause-notice">
       <ShieldCheck size={15} />
-      <span>Local text retrieval only. No OpenAI key, external model call or source-document storage is used.</span>
+      <span>Hybrid lexical retrieval: category terms, curated synonyms, BM25-style ranking and rank fusion. No OpenAI key or source-document storage.</span>
     </div>
 
     <label className="audit-label">Upload policy wording (selectable-text PDF)
@@ -182,9 +182,21 @@ export default function PolicyClauseFinder({
           <div className="policy-clause-terms">
             {candidate.matched_terms.map(term => <span key={term}>{term}</span>)}
           </div>
-        </div>) : <p className="policy-clause-no-match">No passage containing the category terms was found in the supplied text. This does not prove that the policy has no applicable clause.</p>}
+        </div>) : <p className="policy-clause-no-match">No candidate was retrieved for this deduction. This does not prove that the policy has no applicable clause.</p>}
       </article>)}
-      <p className="policy-clause-disclaimer">{result.notice} This tool does not decide whether a deduction is contractually valid and does not automatically fill the settlement form's policy-clause reference.</p>
+      {item.related_context.length > 0 && <div className="policy-clause-related">
+        <div className="policy-clause-related-title"><Link2 size={14} /><strong>Related policy context to review</strong></div>
+        <p>These passages were found elsewhere in the supplied wording. They are not necessarily linked by a formal clause reference; check the complete document.</p>
+        {item.related_context.map((context, contextIndex) => <div className="policy-clause-candidate" key={item.index + '-context-' + contextIndex}>
+          <div className="policy-clause-candidate-meta">
+            <span><AlertTriangle size={13} />{context.heading || 'Related provision'}{context.page ? ' · Page ' + context.page : ''}</span>
+            <span>{context.relationship_tags.map(tag => tag.replaceAll('_', ' ')).join(' · ')}</span>
+          </div>
+          <blockquote>{context.excerpt}</blockquote>
+          {context.clause_references.length > 0 && <div className="policy-clause-terms">{context.clause_references.map(ref => <span key={ref}>{ref}</span>)}</div>}
+        </div>)}
+      </div>}
+            <p className="policy-clause-disclaimer">{result.notice} This tool does not decide whether a deduction is contractually valid and does not automatically fill the settlement form's policy-clause reference.</p>
       <div className="policy-clause-local-status"><FileSearch size={14} />Source processed locally and not saved by ClaimFlow.</div>
     </div>}
   </section>;
