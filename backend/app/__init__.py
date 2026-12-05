@@ -60,7 +60,7 @@ def create_app(test_config: dict | None = None) -> Flask:
         RATELIMIT_STORAGE_URI=rate_limit_storage,
         RATELIMIT_ENABLED=True,
         RATELIMIT_HEADERS_ENABLED=True,
-        RATELIMIT_DEFAULT=["300 per hour"],
+        RATELIMIT_DEFAULT="300 per hour",
         OPENAI_API_KEY=os.getenv("OPENAI_API_KEY"),
         OPENAI_MODEL=os.getenv("OPENAI_MODEL", "gpt-5.6"),
     )
