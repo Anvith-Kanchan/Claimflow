@@ -18,7 +18,7 @@ The product is designed around one principle: **make every rupee explainable wit
 | Frontend | React 19, TypeScript, Vite |
 | Backend | Python, Flask, SQLAlchemy |
 | Persistence | SQLite locally; PostgreSQL in Docker Compose |
-| Policy evidence step | Local keyword retrieval of candidate policy passages; no external API key |
+| Policy evidence step | Hybrid lexical retrieval (synonyms, BM25-style ranking, RRF and related context); no external API key |
 | AI-assisted step | Optional, consent-based settlement-document extraction into a reviewable draft |
 | Calculation step | Deterministic server-side settlement audit using Decimal arithmetic |
 | Tests | pytest, TypeScript/Vite production build, GitHub Actions CI |
@@ -443,6 +443,7 @@ This is a portfolio / buildathon MVP, not a live insurance platform. Deliberate 
 - Add structured logs, correlation IDs, metrics, backup / restore procedures and audit-retention policies.
 - Expand policy-specific calculations only when backed by exact policy wording and tests.
 - Add deployment-specific security review and privacy controls before handling real policyholder information.
+- Validate policy retrieval with a labelled set of real policy passages and human relevance judgements before claiming semantic accuracy.
 
 ## Repository map
 
