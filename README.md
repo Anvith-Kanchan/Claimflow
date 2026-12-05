@@ -79,11 +79,11 @@ The project includes three fictional text-document packets for upload-to-audit d
 
 ### Policy Clause Finder
 
-The Policy Clause Finder is separate from AI settlement extraction. Upload a selectable-text policy PDF or paste wording and it searches the current deduction categories and descriptions using local keyword matching. It returns up to three candidate excerpts per deduction, detected headings, matched terms and page numbers where available. It requires **no OpenAI API key**, makes no external model call and does not save the supplied policy source.
+The Policy Clause Finder is separate from AI settlement extraction. Upload a selectable-text policy PDF or paste wording and it searches each deduction using category / exact phrase matching, curated motor-policy synonyms, corpus-local BM25-style lexical ranking and reciprocal-rank fusion (RRF). It returns up to three primary candidate excerpts per deduction, with detected headings, matched terms and page numbers where available. A separate context panel surfaces likely exclusions / limitations, endorsements / add-ons, schedules, definitions, conditions and cross-references elsewhere in the supplied text.
 
-This is transparent passage retrieval, not semantic policy interpretation. A candidate passage is not proof that a deduction is valid or invalid, and no candidate found does not prove that the policy lacks an applicable provision. The user must read the full clause with the schedule, definitions, add-ons, endorsements, exclusions and claim facts. Retrieved passages are not automatically inserted into the settlement audit's policy-clause field.
+This is explainable **hybrid lexical retrieval**, not vector-embedding retrieval or true semantic understanding. It requires **no OpenAI API key**, makes no external model call and does not save the supplied policy source. Related context is based on detected wording and document order; it is not guaranteed to be legally or structurally linked to a primary candidate.
 
-Limits: selectable-text PDFs only, up to 4 MB and 10 pages; pasted / extracted text up to 30,000 characters. Scanned PDFs and image-only documents are not OCR-processed by this MVP.
+A candidate passage is not proof that a deduction is valid or invalid, and no candidate found does not prove that the policy lacks an applicable provision. The user must read the full wording with the schedule, definitions, add-ons, endorsements, exclusions, conditions and claim facts. Retrieved passages are not automatically inserted into the settlement audit's policy-clause field.
 
 ### Saved audit snapshots
 
