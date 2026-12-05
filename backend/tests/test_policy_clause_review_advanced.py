@@ -97,11 +97,32 @@ def test_bge_query_instruction_is_applied_only_to_the_query(monkeypatch):
     assert all(not passage.startswith("Represent this sentence") for passage in captured["passages"])
 
 
-def test_local_cross_encoder_can_rerank_contextual_policy_leads(monkeypatch):
+def test_source_excerpt_builder_skips_empty_heading_passages():
+    from app.policy_clause_review import _source_excerpts
+
+    excerpts = _source_excerpts([{
+        "page": 1,
+        "text": (
+            "SECTION I — DEPRECIATION\\n"
+            "\\n"
+            "SECTION II — EXCLUSIONS\\n"
+            "Flood damage is excluded from this policy."
+        ),
+    }])
+
+    assert len(excerpts) == 1
+    assert excerpts[0]["heading"] == "SECTION II — EXCLUSIONS"
+    assert excerpts[0]["excerpt"] == "Flood damage is excluded from this policy."
+    assert all(item["excerpt"].strip() for item in excerpts)
+
+
+def test_local_cross_encoder_reranks_context_in_complete_retrieval_response(monkeypatch):
     import app.policy_clause_review as retrieval
 
     class FakeReranker:
         def rerank(self, query, documents):
+            if len(documents) == 1:
+                return [0.5]
             assert len(documents) == 2
             # Prefer the endorsement lead to the generic exclusion lead.
             return [0.1, 0.9]
@@ -110,25 +131,24 @@ def test_local_cross_encoder_can_rerank_contextual_policy_leads(monkeypatch):
     monkeypatch.setenv("CLAIMFLOW_RERANKER_MODEL", "fake/local-reranker")
     monkeypatch.setattr(retrieval, "_load_reranker", lambda _name: FakeReranker())
 
-    pages = [{"page": 1, "text": (
-        "SECTION I — DEPRECIATION\n"
-        "Depreciation applies to eligible replacement parts.\n\n"
-        "SECTION II — EXCLUSIONS\n"
-        "Flood damage is excluded from this policy.\n\n"
-        "ENDORSEMENT OD-4\n"
-        "The waiver applies to eligible parts and remains subject to limits."
-    )}]
-    excerpts = retrieval._source_excerpts(pages)
-    primary = next(item for item in excerpts if "Depreciation applies" in item["excerpt"])
-    reference_index = retrieval._reference_index(excerpts)
-    context = retrieval._context_for_candidate(primary, excerpts, reference_index)
-    context_only = [item for item in context if item["relationship"] == "context_only_unverified"]
+    result = retrieval.build_policy_clause_review(
+        [{"page": 1, "text": (
+            "SECTION I — DEPRECIATION\\n"
+            "Depreciation applies to eligible replacement parts.\\n\\n"
+            "SECTION II — EXCLUSIONS\\n"
+            "Flood damage is excluded from this policy.\\n\\n"
+            "ENDORSEMENT OD-4\\n"
+            "The waiver applies to eligible parts and remains subject to limits."
+        )}],
+        [{"type": "depreciation", "reason": "Depreciation on replacement parts"}],
+    )
+    finding = result["deductions"][0]
+    context = finding["related_context"]
 
-    assert len(context_only) == 2
-    ranked, status = retrieval._cross_encoder_rank("depreciation on replacement parts", context_only)
-
-    assert status == "enabled_local"
-    assert ranked == [1, 0]
-    ordered = [context_only[index] for index in ranked]
-    assert "waiver applies" in ordered[0]["excerpt"].lower()
-    assert all(item["relationship"] == "context_only_unverified" for item in ordered)
+    assert finding["status"] == "candidate_passages_found"
+    assert len(context) == 2
+    assert context[0]["relationship"] == "context_only_unverified"
+    assert "waiver applies" in context[0]["excerpt"].lower()
+    assert all(item["excerpt"].strip() for item in context)
+    assert "local_context_cross_encoder_reranking" in result["retrieval_methods"]
+    assert result["model_status"]["policy_text_sent_to_hosted_model"] is False

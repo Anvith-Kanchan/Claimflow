@@ -153,6 +153,10 @@ def _source_excerpts(source_pages: list[dict[str, Any]]) -> list[dict[str, Any]]
             nonlocal body
             body_text = " ".join(part.strip() for part in body if part.strip()).strip()
             body = []
+            # Consecutive headings and blank lines do not form evidence passages.
+            # Empty records can otherwise be misclassified from heading text alone.
+            if not body_text:
+                return
             for part_index, part in enumerate(_split_long_text(body_text)):
                 excerpt = part[:MAX_EXCERPT_CHARS]
                 excerpts.append({
