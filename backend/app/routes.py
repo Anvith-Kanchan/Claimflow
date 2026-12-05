@@ -10,16 +10,17 @@ from zoneinfo import ZoneInfo
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from flask import Blueprint, current_app, jsonify, request
-from flask_jwt_extended import create_access_token, get_jwt_identity, jwt_required
+from flask_jwt_extended import create_access_token, get_jwt_identity, jwt_required, set_access_cookies, unset_jwt_cookies
 from sqlalchemy import or_, update
 from sqlalchemy.orm import joinedload
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
-from .extensions import db
+from .extensions import db, limiter
 from .models import Claim, ClaimHistory, IdempotencyRecord, Policy, SettlementAuditRecord, User
 from .settlement_audit import SettlementAuditError, build_settlement_audit
 from .policy_clause_review import PolicyClauseReviewError, build_policy_clause_review, MAX_POLICY_CHARS
 from .document_extraction import DocumentExtractionError, extract_with_openai, read_image_mime, read_pdf_pages
+from .evidence_intelligence import build_document_completeness, compare_repair_line_items, build_escalation_dossier
 
 api = Blueprint("api", __name__)
 
@@ -83,6 +84,7 @@ def claim_access_or_404(claim_id: int, user: User) -> Claim | None:
 
 
 @api.post("/auth/login")
+@limiter.limit("8 per minute")
 def login():
     payload = request.get_json(silent=True)
     if not isinstance(payload, dict):
@@ -100,7 +102,20 @@ def login():
         identity=str(user.id),
         additional_claims={"role": user.role, "email": user.email},
     )
-    return jsonify({"access_token": token, "user": user.to_dict()})
+    response_body = {"user": user.to_dict()}
+    if current_app.config.get("RETURN_ACCESS_TOKEN", True):
+        response_body["access_token"] = token
+    response = jsonify(response_body)
+    set_access_cookies(response, token)
+    return response
+
+
+@api.post("/auth/logout")
+@jwt_required()
+def logout():
+    response = jsonify({"logged_out": True})
+    unset_jwt_cookies(response)
+    return response
 
 
 @api.get("/auth/me")
@@ -439,6 +454,7 @@ def delete_settlement_audit(claim_id: int, audit_id: int):
 
 
 @api.post("/claims/<int:claim_id>/settlement-extraction")
+@limiter.limit("6 per minute")
 @jwt_required()
 def extract_claim_settlement(claim_id: int):
     """Extract candidate settlement fields; values must be reviewed before audit."""
@@ -463,7 +479,7 @@ def extract_claim_settlement(claim_id: int):
     uploaded = request.files.get("file")
     if uploaded is not None:
         source_name = uploaded.filename or "settlement.pdf"
-        document_bytes = uploaded.read()
+        document_bytes = uploaded.stream.read((4 * 1024 * 1024) + 1)
         if len(document_bytes) > 4 * 1024 * 1024:
             return error_response("validation_error", "PDF and image uploads are limited to 4 MB.", 413)
         if source_name.lower().endswith(".pdf"):
@@ -510,6 +526,7 @@ def extract_claim_settlement(claim_id: int):
 
 
 @api.post("/claims/<int:claim_id>/policy-clause-review")
+@limiter.limit("12 per minute")
 @jwt_required()
 def review_policy_clauses(claim_id: int):
     """Find candidate policy passages locally; never decide coverage or save source text."""
@@ -554,6 +571,77 @@ def review_policy_clauses(claim_id: int):
     except PolicyClauseReviewError as exc:
         return error_response("validation_error", str(exc), 400)
     return jsonify({"item": result, "claim_number": claim.claim_number})
+
+
+@api.post("/claims/<int:claim_id>/document-completeness")
+@jwt_required()
+def document_completeness(claim_id: int):
+    """Return a non-persistent checklist for the core settlement evidence."""
+    user = current_user()
+    if user is None:
+        return error_response("unauthorized", "The user account no longer exists.", 401)
+    claim = claim_access_or_404(claim_id, user)
+    if claim is None:
+        return error_response("not_found", "Claim not found.", 404)
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return error_response("validation_error", "A JSON object is required.", 400)
+    try:
+        result = build_document_completeness(payload.get("documents", []))
+    except ValueError as exc:
+        return error_response("validation_error", str(exc), 400)
+    return jsonify({"item": result, "claim_number": claim.claim_number})
+
+
+@api.post("/claims/<int:claim_id>/line-item-comparison")
+@limiter.limit("20 per minute")
+@jwt_required()
+def line_item_comparison(claim_id: int):
+    """Suggest one-to-one invoice / assessment line matches for human review."""
+    user = current_user()
+    if user is None:
+        return error_response("unauthorized", "The user account no longer exists.", 401)
+    claim = claim_access_or_404(claim_id, user)
+    if claim is None:
+        return error_response("not_found", "Claim not found.", 404)
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return error_response("validation_error", "A JSON object is required.", 400)
+    try:
+        result = compare_repair_line_items(payload.get("invoice_lines"), payload.get("assessment_lines"))
+    except ValueError as exc:
+        return error_response("validation_error", str(exc), 400)
+    return jsonify({"item": result, "claim_number": claim.claim_number})
+
+
+@api.post("/claims/<int:claim_id>/escalation-dossier")
+@limiter.limit("10 per minute")
+@jwt_required()
+def create_escalation_dossier(claim_id: int):
+    """Build an evidence-linked clarification draft from a fresh server-side audit."""
+    user = current_user()
+    if user is None:
+        return error_response("unauthorized", "The user account no longer exists.", 401)
+    claim = claim_access_or_404(claim_id, user)
+    if claim is None:
+        return error_response("not_found", "Claim not found.", 404)
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict) or not isinstance(payload.get("settlement"), dict):
+        return error_response("validation_error", "A settlement object is required.", 400)
+    try:
+        audit = build_settlement_audit(payload["settlement"], claim_context={
+            "claim_amount": claim.claim_amount,
+            "coverage_amount": claim.policy.coverage_amount,
+            "claim_status": claim.status,
+            "policy_number": claim.policy.policy_number,
+        })
+        comparison = None
+        if "invoice_lines" in payload or "assessment_lines" in payload:
+            comparison = compare_repair_line_items(payload.get("invoice_lines"), payload.get("assessment_lines"))
+        dossier = build_escalation_dossier(claim.claim_number, audit, payload.get("evidence_refs"), comparison)
+    except (ValueError, SettlementAuditError) as exc:
+        return error_response("validation_error", str(exc), 400)
+    return jsonify({"item": dossier, "audit": audit, "claim_number": claim.claim_number})
 
 
 @api.patch("/claims/<int:claim_id>/status")

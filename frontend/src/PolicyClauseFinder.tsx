@@ -106,7 +106,7 @@ export default function PolicyClauseFinder({
 
     <div className="policy-clause-notice">
       <ShieldCheck size={15} />
-      <span>Hybrid lexical retrieval: category terms, curated synonyms, BM25-style ranking and rank fusion. No OpenAI key or source-document storage.</span>
+      <span>Category-anchored lexical retrieval by default. Optional embeddings and reranking run locally; policy text is never sent to a hosted embedding model or stored by ClaimFlow.</span>
     </div>
 
     <label className="audit-label">Upload policy wording (selectable-text PDF)
@@ -163,7 +163,7 @@ export default function PolicyClauseFinder({
 
     {result && <div className="policy-clause-results">
       <div className="policy-clause-results-title">
-        <div><strong>Policy evidence results</strong><span>{result.source_name}</span></div>
+        <div><strong>Policy evidence results</strong><span>{result.source_name}</span><small>{result.model_status?.dense_retrieval === 'enabled_local' ? 'Local dense embeddings enabled' : 'Lexical retrieval only'} · {result.model_status?.reranker === 'enabled_local' ? 'Local reranker enabled' : 'No cross-encoder reranker'}</small></div>
         <span>{result.deductions.length} deduction line{result.deductions.length === 1 ? '' : 's'}</span>
       </div>
       {result.deductions.map(item => <article className="policy-clause-finding" key={item.index}>
@@ -181,7 +181,15 @@ export default function PolicyClauseFinder({
           <blockquote>{candidate.excerpt}</blockquote>
           <div className="policy-clause-terms">
             {candidate.matched_terms.map(term => <span key={term}>{term}</span>)}
+            {candidate.dense_similarity !== null && candidate.dense_similarity !== undefined && <span>dense similarity {candidate.dense_similarity.toFixed(3)}</span>}
           </div>
+          {!!candidate.reference_links?.length && <div className="policy-clause-related">
+            <div className="policy-clause-related-title"><Link2 size={14} /><strong>Explicit clause references</strong></div>
+            {candidate.reference_links.map((link, linkIndex) => <div className="policy-clause-candidate-meta" key={linkIndex}>
+              <span>{link.reference_text}</span>
+              <span>{link.resolution_status === 'resolved' ? 'Resolved to supplied heading' : link.resolution_status === 'ambiguous' ? 'Multiple possible targets' : 'Target not found in supplied text'}</span>
+            </div>)}
+          </div>}
         </div>) : <p className="policy-clause-no-match">No candidate was retrieved for this deduction. This does not prove that the policy has no applicable clause.</p>}
         {item.related_context.length > 0 && <div className="policy-clause-related">
           <div className="policy-clause-related-title"><Link2 size={14} /><strong>Related policy context to review</strong></div>
@@ -189,7 +197,7 @@ export default function PolicyClauseFinder({
           {item.related_context.map((context, contextIndex) => <div className="policy-clause-candidate" key={item.index + '-context-' + contextIndex}>
             <div className="policy-clause-candidate-meta">
               <span><AlertTriangle size={13} />{context.heading || 'Related provision'}{context.page ? ' · Page ' + context.page : ''}</span>
-              <span>{context.relationship_tags.map(tag => tag.replaceAll('_', ' ')).join(' · ')}</span>
+              <span>{context.relationship === 'explicit_reference' ? 'Explicit clause reference' : 'Context only · link not established'} · {context.relationship_tags.map(tag => tag.replaceAll('_', ' ')).join(' · ')}</span>
             </div>
             <blockquote>{context.excerpt}</blockquote>
             {context.clause_references.length > 0 && <div className="policy-clause-terms">{context.clause_references.map(ref => <span key={ref}>{ref}</span>)}</div>}

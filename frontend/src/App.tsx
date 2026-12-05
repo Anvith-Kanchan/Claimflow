@@ -444,10 +444,7 @@ export default function App() {
   const [checkingSession, setCheckingSession] = useState(true);
 
   useEffect(() => {
-    if (!getToken()) {
-      setCheckingSession(false);
-      return;
-    }
+    // Try the HttpOnly cookie session first; development can still use the bearer-token fallback.
     api.me().then(response => setUser(response.user)).catch(() => saveToken(null)).finally(() => setCheckingSession(false));
   }, []);
 
@@ -458,8 +455,10 @@ export default function App() {
   };
 
   const handleLogout = useCallback(() => {
-    saveToken(null);
-    setUser(null);
+    void api.logout().catch(() => undefined).finally(() => {
+      saveToken(null);
+      setUser(null);
+    });
   }, []);
 
   if (checkingSession) return <div className="full-loading"><div className="spinner" />Opening your workspace…</div>;

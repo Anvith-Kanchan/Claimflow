@@ -98,3 +98,16 @@ Source: [Rajya Sabha starred question on mis-selling practices (17 March 2026)](
 ### Why the first MVP stays with motor settlements
 
 The motor workflow has a compact, demonstrable evidence chain: invoice → surveyor assessment → itemised deductions → payout. Its arithmetic can be checked deterministically and each unexplained difference can become a specific request for a clause reference or surveyor note. Health cashless-delay tracking and policy-sale suitability checks are valuable, but they require different inputs and workflows. Keeping them as separate modules makes the first version focused and testable.
+
+## Implementation update — 6 December 2026
+
+The current MVP extends the original settlement-transparency workflow with:
+
+- Category-anchored lexical retrieval, synthetic positive/negative regression fixtures, explicit clause/section/endorsement resolution and contextual leads kept separate from proven links.
+- Optional FastEmbed dense retrieval and local cross-encoder reranking; policy content is not sent to hosted embedding/reranking services.
+- Source-grounded amount candidates; different verified amounts are left ambiguous until a human selects one.
+- A claim-scoped document-presence checklist, one-to-one suggested repair-line comparison and server-recomputed clarification dossier.
+- HttpOnly cookie JWT sessions with CSRF protection, bearer-token support for API clients, Flask-Limiter with Redis-backed storage, Alembic migrations, Hypothesis settlement invariants, PostgreSQL CI and a Playwright customer smoke test.
+- Request IDs, basic request timing/status logs and a database readiness endpoint.
+
+The retrieval fixture set is synthetic and is a regression aid, not evidence of accuracy on real policy wordings. The five-session usability worksheet remains a plan; no external participant sessions or user-impact measurements are claimed. The application remains a portfolio/buildathon demo and is not approved for real policyholder data.

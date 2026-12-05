@@ -119,6 +119,8 @@ export interface ExtractedSettlementField {
   page: number | null;
   evidence: string;
   evidence_verified: boolean;
+  status?: 'verified' | 'unverified' | 'missing' | 'ambiguous';
+  candidates?: Array<{ value: string; page: number | null; evidence: string; evidence_verified: boolean }>;
 }
 
 export interface ExtractedSettlementDeduction {
@@ -155,6 +157,11 @@ export interface PolicyClauseCandidate {
   term_match_count: number;
   relationship_tags: string[];
   clause_references: string[];
+  passage_id?: string;
+  section_id?: string | null;
+  heading_reference_id?: string | null;
+  dense_similarity?: number | null;
+  reference_links?: Array<{ reference_text: string; reference_id: string; resolution_status: 'resolved' | 'ambiguous' | 'unresolved'; target: { passage_id: string; page: number | null; heading: string; excerpt: string } | null }>;
 }
 
 export interface PolicyClauseContext {
@@ -163,6 +170,10 @@ export interface PolicyClauseContext {
   excerpt: string;
   relationship_tags: string[];
   clause_references: string[];
+  relationship?: 'explicit_reference' | 'context_only_unverified';
+  resolution_status?: 'resolved' | 'not_linked';
+  reference_text?: string | null;
+  passage_id?: string;
 }
 
 export interface PolicyClauseFinding {
@@ -174,13 +185,15 @@ export interface PolicyClauseFinding {
   status: 'candidate_passages_found' | 'no_candidate_found';
   candidates: PolicyClauseCandidate[];
   related_context: PolicyClauseContext[];
+  unresolved_references?: Array<{ reference_text: string; reference_id: string; resolution_status: string; target: null }>;
 }
 
 export interface PolicyClauseReview {
   source_name: string;
   source_is_not_saved: true;
-  processing: 'hybrid_lexical_rrf';
+  processing: 'hybrid_lexical_rrf' | 'hybrid_lexical_dense_rrf';
   retrieval_methods: string[];
+  model_status?: { dense_retrieval: string; reranker: string; policy_text_sent_to_hosted_model: false };
   requires_human_review: true;
   notice: string;
   deductions: PolicyClauseFinding[];

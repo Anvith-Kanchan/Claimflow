@@ -1,3 +1,5 @@
+import os
+
 import pytest
 
 from app import create_app
@@ -9,7 +11,11 @@ from app.models import Policy, User
 def app():
     application = create_app({
         "TESTING": True,
-        "SQLALCHEMY_DATABASE_URI": "sqlite://",
+        "SQLALCHEMY_DATABASE_URI": os.getenv("TEST_DATABASE_URL", "sqlite://"),
+        "RATELIMIT_ENABLED": False,
+        "RATELIMIT_STORAGE_URI": "memory://",
+        "RETURN_ACCESS_TOKEN": True,
+        "JWT_COOKIE_SECURE": False,
         "JWT_SECRET_KEY": "test-secret-do-not-use-in-production",
     })
     with application.app_context():

@@ -1,0 +1,67 @@
+{
+  "description": "Synthetic, labelled regression fixtures for ClaimFlow retrieval. These fictional snippets prove only that known positive/negative cases are wired into CI; they are not a substitute for an expert-labelled real-policy benchmark.",
+  "version": 2,
+  "cases": [
+    {
+      "id": "depr-01",
+      "category": "depreciation",
+      "query": "age deduction on replacement parts",
+      "policy_text": "SECTION I — DEPRECIATION\nAge deduction for replacement parts shall be applied at the rate stated in the policy schedule. The insured should also read with Endorsement OD-4.\n\nENDORSEMENT OD-4\nThe zero depreciation waiver applies only to eligible parts and remains subject to this endorsement's limits and exclusions.",
+      "relevant_passage_contains": "Age deduction for replacement parts",
+      "expected_context_contains": [
+        "zero depreciation waiver applies only to eligible parts"
+      ]
+    },
+    {
+      "id": "deductible-01",
+      "category": "compulsory_deductible",
+      "query": "compulsory excess charged",
+      "policy_text": "SECTION I — COMPULSORY DEDUCTIBLE\nThe compulsory excess shown in the policy schedule shall be borne by the insured for each admissible claim.",
+      "relevant_passage_contains": "compulsory excess shown in the policy schedule"
+    },
+    {
+      "id": "salvage-01",
+      "category": "salvage",
+      "query": "salvage value retained",
+      "policy_text": "SECTION V — SALVAGE\nWhere residual value is retained by the insured, the salvage value shall be itemised in the settlement.",
+      "relevant_passage_contains": "residual value is retained"
+    },
+    {
+      "id": "consumables-01",
+      "category": "consumables",
+      "query": "coolant and lubricants adjustment",
+      "policy_text": "SECTION I — CONSUMABLES\nLubricants and coolant are treated as consumable items unless the applicable add-on says otherwise.",
+      "relevant_passage_contains": "Lubricants and coolant"
+    },
+    {
+      "id": "betterment-01",
+      "category": "betterment",
+      "query": "betterment contribution on replacement component",
+      "policy_text": "SECTION III — BETTERMENT\nA new for old betterment contribution may apply where the replacement improves the vehicle beyond its pre-loss condition.",
+      "relevant_passage_contains": "new for old betterment contribution"
+    },
+    {
+      "id": "gst-01",
+      "category": "gst_tax_adjustment",
+      "query": "input tax credit adjustment",
+      "policy_text": "SECTION IV — TAXES\nAny input tax credit or GST adjustment shall be shown separately in the settlement calculation.",
+      "relevant_passage_contains": "input tax credit or GST adjustment"
+    },
+    {
+      "id": "negative-salvage-01",
+      "category": "salvage",
+      "query": "salvage deduction",
+      "policy_text": "This policy describes the insured vehicle and period of cover.",
+      "relevant_passage_contains": null,
+      "expected_status": "no_candidate_found"
+    },
+    {
+      "id": "negative-depreciation-01",
+      "category": "depreciation",
+      "query": "depreciation deduction",
+      "policy_text": "The policy describes the insured vehicle registration and the annual premium schedule.",
+      "relevant_passage_contains": null,
+      "expected_status": "no_candidate_found"
+    }
+  ]
+}

@@ -25,15 +25,17 @@ Do not calculate, infer, reconcile, or invent any amount. Copy only amounts that
 explicitly printed. Return null for a missing or ambiguous value. Keep INR amounts as
 plain decimal strings without commas or currency symbols. For each extracted value,
 quote a short exact source excerpt and give its page number when the source provides
-page markers. For deductions, classify only when the description clearly matches a
+page markers. When a field has multiple plausible amounts (for example gross and net
+totals), return value=null and list each plausible amount in candidates with its own
+exact quote and page. Never select between competing amounts. For deductions, classify only when the description clearly matches a
 supported category; otherwise use "other". Do not decide coverage, legality, fault,
 or whether a claim should be paid. Return only a JSON object with this shape:
 {
   "document_type": "garage_invoice|settlement_statement|other",
   "fields": {
-    "garage_invoice": {"value": "42500.00 or null", "page": 1, "evidence": "exact short quote"},
-    "assessed_amount": {"value": "36400.00 or null", "page": 2, "evidence": "exact short quote"},
-    "actual_payout": {"value": "28900.00 or null", "page": 2, "evidence": "exact short quote"}
+    "garage_invoice": {"value": "42500.00 or null", "page": 1, "evidence": "exact short quote", "candidates": []},
+    "assessed_amount": {"value": "36400.00 or null", "page": 2, "evidence": "exact short quote", "candidates": []},
+    "actual_payout": {"value": "28900.00 or null", "page": 2, "evidence": "exact short quote", "candidates": []}
   },
   "deductions": [
     {"type":"depreciation","amount":"5200.00","reason":"printed reason","policy_clause":"printed clause or empty","page":2,"evidence":"exact short quote"}
@@ -59,8 +61,22 @@ EXTRACTION_SCHEMA = {
                         "value": {"type": ["string", "null"]},
                         "page": {"type": ["integer", "null"]},
                         "evidence": {"type": "string"},
+                        "candidates": {
+                            "type": "array",
+                            "maxItems": 5,
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "value": {"type": ["string", "null"]},
+                                    "page": {"type": ["integer", "null"]},
+                                    "evidence": {"type": "string"}
+                                },
+                                "required": ["value", "page", "evidence"],
+                                "additionalProperties": false
+                            }
+                        },
                     },
-                    "required": ["value", "page", "evidence"],
+                    "required": ["value", "page", "evidence", "candidates"],
                     "additionalProperties": False,
                 },
                 "assessed_amount": {
@@ -217,30 +233,58 @@ def build_extraction_draft(
         raw = raw_fields.get(field_name) or {}
         if not isinstance(raw, dict):
             raw = {}
-        amount = _normalise_amount(raw.get("value"))
-        quote = str(raw.get("evidence") or "").strip()[:400]
-        page = raw.get("page")
-        page_number = page if isinstance(page, int) and not isinstance(page, bool) else None
-        search_spaces = [(page_number, page_texts.get(page_number, ""))] if page_number else list(page_texts.items())
-        if not page_texts:
-            search_spaces = [(None, whole_source)]
-        verified_page = None
-        if quote:
-            normalised_quote = _normalise_text(quote)
+
+        def validate_option(option: Any) -> dict[str, Any] | None:
+            if not isinstance(option, dict):
+                return None
+            amount = _normalise_amount(option.get("value"))
+            quote = str(option.get("evidence") or "").strip()[:400]
+            page = option.get("page")
+            page_number = page if isinstance(page, int) and not isinstance(page, bool) else None
+            search_spaces = [(page_number, page_texts.get(page_number, ""))] if page_number else list(page_texts.items())
+            if not page_texts:
+                search_spaces = [(None, whole_source)]
+            verified_page = None
             for candidate_page, candidate_text in search_spaces:
-                if normalised_quote and normalised_quote in _normalise_text(candidate_text):
+                if quote and _normalise_text(quote) in _normalise_text(candidate_text):
                     verified_page = candidate_page
                     break
+            source_match = verified_page is not None or (not page_texts and bool(quote) and _normalise_text(quote) in whole_source)
+            verified = bool(quote) and amount is not None and _evidence_contains_amount(quote, amount) and source_match
+            return {
+                "value": amount,
+                "page": verified_page,
+                "evidence": quote if source_match else "",
+                "evidence_verified": bool(verified),
+            }
+
+        primary = validate_option(raw) or {"value": None, "page": None, "evidence": "", "evidence_verified": False}
+        raw_candidates = raw.get("candidates") if isinstance(raw.get("candidates"), list) else []
+        candidates = [option for option in (validate_option(item) for item in raw_candidates[:5]) if option and option["evidence_verified"]]
+        if primary["evidence_verified"]:
+            candidates.insert(0, primary)
+        unique = []
+        seen = set()
+        for option in candidates:
+            key = (option["value"], option["page"], option["evidence"])
+            if key not in seen:
+                seen.add(key)
+                unique.append(option)
+        distinct_amounts = {option["value"] for option in unique}
+        if len(distinct_amounts) > 1:
+            return {
+                "value": None,
+                "page": None,
+                "evidence": "",
+                "evidence_verified": False,
+                "status": "ambiguous",
+                "candidates": unique,
+            }
+        chosen = primary if primary["evidence_verified"] else (unique[0] if unique else primary)
         return {
-            "value": amount,
-            "page": verified_page,
-            "evidence": quote if verified_page is not None or not page_texts and quote and _normalise_text(quote) in whole_source else "",
-            "evidence_verified": (
-                bool(quote)
-                and amount is not None
-                and _evidence_contains_amount(quote, amount)
-                and (verified_page is not None or (not page_texts and _normalise_text(quote) in whole_source))
-            ),
+            **chosen,
+            "status": "verified" if chosen["evidence_verified"] else ("unverified" if chosen["value"] is not None else "missing"),
+            "candidates": unique,
         }
 
     fields = {
