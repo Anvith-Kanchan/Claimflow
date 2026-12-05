@@ -85,7 +85,7 @@ A rejection requires a reason of at least 10 characters. Invalid transitions ret
 
 | Method | Endpoint | Access | Purpose |
 |---|---|---|---|
-| POST | `/claims/{id}/settlement-extraction` | Claim owner / admin | Extract candidate settlement figures from a PDF or pasted text |
+| POST | `/claims/{id}/settlement-extraction` | Claim owner / admin | Extract candidate settlement figures from a PDF, image or pasted text |
 
 The endpoint requires `OPENAI_API_KEY` on the backend. For pasted text, send JSON:
 
