@@ -10,7 +10,7 @@ ClaimFlow is evolving from a basic claim tracker into **ClaimFlow Lens**. It hel
 
 The differentiated workflow is not another claim tracker. It is a read-only settlement review that checks (1) the invoice-to-assessment gap, (2) whether listed deductions reconcile with the assessment-to-payout gap, (3) deductions without an explanation or policy-clause reference, and (4) user-reported add-on/deduction combinations that should be checked against the actual policy wording. It generates neutral, copyable questions for the insurer.
 
-**Important limits:** this MVP uses figures and add-ons entered by the user. It does not read policy PDFs, determine coverage, prove insurer wrongdoing or establish that a deduction is unlawful. A flag means “verify and ask for evidence”, not “the insurer is wrong”. See [`docs/industry-problem.md`](docs/industry-problem.md) for the public evidence behind the pivot and its roadmap.
+**Important limits:** this MVP uses figures and add-ons entered by the user. It does not read policy PDFs, determine coverage, prove insurer wrongdoing or establish that a deduction is unlawful. It highlights nil payouts, deductions above the assessment, claim/invoice differences, and missing item-wise explanations, but a zero payout is not automatically a repudiation. Audits are currently stateless and are not retained after the request. A flag means “verify and ask for evidence”, not “the insurer is wrong”. See [`docs/industry-problem.md`](docs/industry-problem.md) for the public evidence behind the pivot and its roadmap.
 ## What it includes
 
 - Customer and administrator demo experiences.
