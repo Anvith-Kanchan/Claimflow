@@ -84,3 +84,35 @@ export interface SettlementAuditResult {
   questions_to_ask: string[];
   disclaimer: string;
 }
+
+ 
+export interface ExtractedSettlementField {
+  value: string | null;
+  page: number | null;
+  evidence: string;
+  evidence_verified: boolean;
+}
+
+export interface ExtractedSettlementDeduction {
+  type: string;
+  amount: string;
+  reason: string;
+  policy_clause: string;
+  page: number | null;
+  evidence: string;
+  evidence_verified: boolean;
+}
+
+export interface SettlementExtractionDraft {
+  source_name: string;
+  document_type: string;
+  fields: {
+    garage_invoice: ExtractedSettlementField;
+    assessed_amount: ExtractedSettlementField;
+    actual_payout: ExtractedSettlementField;
+  };
+  deductions: ExtractedSettlementDeduction[];
+  warnings: string[];
+  requires_human_confirmation: true;
+  source_is_not_saved: true;
+}
