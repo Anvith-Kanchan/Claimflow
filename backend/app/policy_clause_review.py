@@ -557,7 +557,7 @@ def build_policy_clause_review(
             "declared_policy_clause": policy_clause,
             "status": "candidate_passages_found" if selected else "no_candidate_found",
             "candidates": selected,
-            "related_context": deduped_context,
+            "related_context": related_context,
             "unresolved_references": [
                 link for item in selected for link in item["reference_links"]
                 if link["resolution_status"] != "resolved"
