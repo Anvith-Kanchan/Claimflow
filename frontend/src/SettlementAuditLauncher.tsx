@@ -49,6 +49,8 @@ function buildExplanationRequest(result: SettlementAuditResult, claimNumber: str
     `Surveyor-assessed amount: ${currency.format(numberValue(totals.surveyor_assessed))}`,
     `Actual payout: ${currency.format(numberValue(totals.actual_payout))}`,
     `Deductions entered: ${currency.format(numberValue(totals.itemised_deductions))}`,
+    `Calculated payout after deductions: ${currency.format(numberValue(totals.calculated_payout))}`,
+    `Excess deductions over assessment: ${currency.format(numberValue(totals.excess_deductions))}`,
     `Unreconciled difference: ${currency.format(Math.abs(numberValue(totals.unexplained_difference)))}`,
     '',
     'Please provide:',
@@ -243,6 +245,8 @@ export default function SettlementAuditLauncher({ initialClaim, embedded = false
             <div><span>Garage invoice</span><strong>{currency.format(numberValue(result.totals.garage_invoice))}</strong></div>
             <div><span>Surveyor assessment</span><strong>{currency.format(numberValue(result.totals.surveyor_assessed))}</strong></div>
             <div><span>Itemised deductions</span><strong>{currency.format(numberValue(result.totals.itemised_deductions))}</strong></div>
+            <div><span>Calculated payout after deductions</span><strong>{currency.format(numberValue(result.totals.calculated_payout))}</strong></div>
+            <div><span>Excess deductions over assessment</span><strong className={numberValue(result.totals.excess_deductions) > 0 ? 'audit-amount-warning' : ''}>{currency.format(numberValue(result.totals.excess_deductions))}</strong></div>
             <div className="audit-metric-total"><span>Actual payout</span><strong>{currency.format(numberValue(result.totals.actual_payout))}</strong></div>
           </div>
           <div className="audit-gap-cards">
