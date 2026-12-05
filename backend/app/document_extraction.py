@@ -52,8 +52,8 @@ EXTRACTION_SCHEMA = {
             "type": "object",
             "properties": {
                 "garage_invoice": {"$ref": "#/$defs/evidence_field"},
-                "assessed_amount": {"$ref": "#/$defs/evidence_field"},
-                "actual_payout": {"$ref": "#/$defs/evidence_field"},
+                "assessed_amount": {
+                "actual_payout": {
             },
             "required": ["garage_invoice", "assessed_amount", "actual_payout"],
             "additionalProperties": False,
@@ -75,18 +75,6 @@ EXTRACTION_SCHEMA = {
             },
         },
         "warnings": {"type": "array", "items": {"type": "string"}},
-    },
-    "$defs": {
-        "evidence_field": {
-            "type": "object",
-            "properties": {
-                "value": {"type": ["string", "null"]},
-                "page": {"type": ["integer", "null"]},
-                "evidence": {"type": "string"},
-            },
-            "required": ["value", "page", "evidence"],
-            "additionalProperties": False,
-        },
     },
     "required": ["document_type", "fields", "deductions", "warnings"],
     "additionalProperties": False,
