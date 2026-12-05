@@ -1,4 +1,8 @@
 from datetime import date, datetime as RealDateTime, timedelta, timezone
+from types import SimpleNamespace
+
+from sqlalchemy.orm import Session
+from sqlalchemy.sql.dml import Update
 
 import pytest
 
@@ -109,4 +113,35 @@ def test_status_transition_is_rejected_after_state_has_changed(client, customer_
     )
     assert first.status_code == 200
     assert second.status_code == 409
-    assert second.json['error']['code'] == 'status_conflict'
+    assert second.json['error']['code'] == 'invalid_transition'
+
+
+
+def test_status_update_returns_conflict_if_conditional_update_loses_race(
+    client, customer_headers, admin_headers, monkeypatch
+):
+    created = client.post("/api/claims", json=claim_payload(), headers=customer_headers)
+    claim_id = created.json["item"]["id"]
+    started = client.patch(
+        f"/api/claims/{claim_id}/status",
+        json={"status": "under_review"},
+        headers=admin_headers,
+    )
+    assert started.status_code == 200
+
+    original_execute = Session.execute
+
+    def simulate_competing_update(session, statement, *args, **kwargs):
+        if isinstance(statement, Update) and statement.table.name == "claims":
+            return SimpleNamespace(rowcount=0)
+        return original_execute(session, statement, *args, **kwargs)
+
+    monkeypatch.setattr(Session, "execute", simulate_competing_update)
+    response = client.patch(
+        f"/api/claims/{claim_id}/status",
+        json={"status": "approved"},
+        headers=admin_headers,
+    )
+
+    assert response.status_code == 409
+    assert response.json["error"]["code"] == "status_conflict"
