@@ -1,10 +1,11 @@
-from datetime import date, timedelta
+from datetime import date, datetime as RealDateTime, timedelta, timezone
 
 import pytest
 
 from app import create_app
 from app.extensions import db
-from app.models import Claim, User
+from app.models import User
+from app import routes
 
 
 def claim_payload(amount=12500):
@@ -20,6 +21,21 @@ def test_claim_amount_rounding_to_zero_is_a_validation_error(client, customer_he
     response = client.post("/api/claims", json=claim_payload("0.001"), headers=customer_headers)
     assert response.status_code == 400
     assert response.json["error"]["code"] == "validation_error"
+
+
+def test_incident_date_uses_configured_india_timezone(monkeypatch, client, customer_headers):
+    class FixedDateTime:
+        @staticmethod
+        def now(tz=None):
+            utc_time = RealDateTime(2026, 12, 4, 20, 0, tzinfo=timezone.utc)
+            return utc_time.astimezone(tz)
+
+    monkeypatch.setattr(routes, "datetime", FixedDateTime)
+    payload = claim_payload()
+    payload["incident_date"] = "2026-12-05"
+
+    response = client.post("/api/claims", json=payload, headers=customer_headers)
+    assert response.status_code == 201
 
 
 def test_role_is_rechecked_against_database_after_token_issuance(app, client, admin_headers, customer_headers):
