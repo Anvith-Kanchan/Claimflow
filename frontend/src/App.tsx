@@ -284,6 +284,11 @@ function ClaimDetail({ claim, user, history, onClose, onStatusUpdated }: {
             setReviewAcknowledged(false);
             setReviewOverrideNote('');
           } : undefined}
+          onDraftChange={isAdmin && claim.status === 'approved' ? () => {
+            setPreSettlementReview(null);
+            setReviewAcknowledged(false);
+            setReviewOverrideNote('');
+          } : undefined}
         />
       </div>
       <div className="detail-section"><div className="section-title">Activity history <span>{history.length} events</span></div>
