@@ -105,3 +105,55 @@
   .audit-dialog-header { top: -14px; }
 }
 .audit-sample-disclaimer { margin-top: 9px; padding: 8px 10px; border-left: 2px solid var(--amber); border-radius: 0 7px 7px 0; color: var(--muted); background: color-mix(in srgb, var(--amber) 7%, var(--paper)); font-size: 10px; line-height: 1.5; }
+
+.audit-inline-launcher {
+  margin-top: 12px;
+}
+
+.audit-preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.audit-preset-row button {
+  border: 1px solid var(--border, #d9dee8);
+  border-radius: 999px;
+  background: var(--surface, #fff);
+  color: var(--text, #1b2430);
+  padding: 7px 11px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.audit-preset-row button:hover {
+  border-color: var(--accent, #536dfe);
+}
+
+.pagination-controls {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+  color: var(--muted, #687386);
+  font-size: 13px;
+}
+
+.pagination-controls > div {
+  display: flex;
+  gap: 8px;
+}
+
+.pagination-controls .button {
+  padding: 7px 12px;
+}
+
+@media (max-width: 560px) {
+  .pagination-controls {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
