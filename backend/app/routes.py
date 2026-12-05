@@ -5,7 +5,8 @@ from __future__ import annotations
 import hashlib
 import json
 import secrets
-from datetime import date
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from flask import Blueprint, current_app, jsonify, request
@@ -54,6 +55,11 @@ def require_role(role: str):
             return fn(*args, **kwargs)
         return wrapped
     return decorator
+
+
+def current_app_date() -> date:
+    """Return today's date in the configured policyholder timezone."""
+    return datetime.now(ZoneInfo(current_app.config.get("APP_TIMEZONE", "Asia/Kolkata"))).date()
 
 
 def parse_amount(value) -> Decimal | None:
@@ -173,7 +179,7 @@ def create_claim():
         incident_date = date.fromisoformat(incident_date_raw)
     except ValueError:
         return error_response("validation_error", "Incident date must use YYYY-MM-DD format.", 400)
-    if incident_date > date.today():
+    if incident_date > current_app_date():
         return error_response("validation_error", "Incident date cannot be in the future.", 400)
 
     policy = Policy.query.filter_by(policy_number=policy_number, owner_id=user.id, status="active").first()
