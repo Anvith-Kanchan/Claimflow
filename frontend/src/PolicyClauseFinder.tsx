@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BookOpenCheck, FileSearch, FileText, Search, ShieldCheck } from 'lucide-react';
 import { api, ApiError } from './api';
 import type { PolicyClauseReview as PolicyClauseReviewResult } from './types';
@@ -40,6 +40,11 @@ export default function PolicyClauseFinder({
   const [result, setResult] = useState<PolicyClauseReviewResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const deductionSignature = JSON.stringify(deductions);
+
+  useEffect(() => {
+    setResult(null);
+  }, [deductionSignature]);
 
   const loadSample = () => {
     setFile(null);
