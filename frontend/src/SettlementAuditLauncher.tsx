@@ -115,10 +115,11 @@ function SettlementWaterfall({ result }: { result: SettlementAuditResult }) {
 
 type Scenario = 'zero-dep' | 'gap' | 'repudiation';
 
-export default function SettlementAuditLauncher({ initialClaim, embedded = false, onReviewComplete }: {
+export default function SettlementAuditLauncher({ initialClaim, embedded = false, onReviewComplete, onDraftChange }: {
   initialClaim?: Claim;
   embedded?: boolean;
   onReviewComplete?: (payload: SettlementAuditInput, result: SettlementAuditResult) => void;
+  onDraftChange?: () => void;
 } = {}) {
   const [open, setOpen] = useState(false);
   const [claims, setClaims] = useState<Claim[]>(initialClaim ? [initialClaim] : []);
@@ -152,6 +153,11 @@ export default function SettlementAuditLauncher({ initialClaim, embedded = false
   const [deletingAuditId, setDeletingAuditId] = useState<number | null>(null);
   const listedClaim = useMemo(() => claims.find(claim => String(claim.id) === claimId), [claims, claimId]);
   const selectedClaim = initialClaim ?? listedClaim;
+
+  const invalidateReview = () => {
+    setResult(null);
+    onDraftChange?.();
+  };
 
   useEffect(() => {
     if (initialClaim) {
@@ -222,6 +228,7 @@ export default function SettlementAuditLauncher({ initialClaim, embedded = false
       setError('Select one of your claims before running the review.');
       return;
     }
+    onDraftChange?.();
     setBusy(true);
     setError('');
     setResult(null);
@@ -276,7 +283,7 @@ export default function SettlementAuditLauncher({ initialClaim, embedded = false
 
   const updateDeduction = (id: number, field: keyof DeductionDraft, value: string) => {
     setDeductions(current => current.map(item => item.id === id ? { ...item, [field]: value } : item));
-    setResult(null);
+    invalidateReview();
   };
 
   const runAudit = async (event: FormEvent) => {
@@ -296,7 +303,7 @@ export default function SettlementAuditLauncher({ initialClaim, embedded = false
     if (draft.deductions.length) {
       setDeductions(draft.deductions.map((item, index) => ({ id: index + 1, ...item })));
     }
-    setResult(null);
+    invalidateReview();
   };
 
   const saveCurrentAudit = async () => {
@@ -332,6 +339,7 @@ export default function SettlementAuditLauncher({ initialClaim, embedded = false
     setIdv(motor?.ctl?.idv === undefined ? '' : String(motor.ctl.idv));
     setRepairRetrievalCost(motor?.ctl?.repair_retrieval_cost_before_tax === undefined ? '' : String(motor.ctl.repair_retrieval_cost_before_tax));
     setReturnToInvoiceAddon(Boolean(motor?.return_to_invoice_addon));
+    onDraftChange?.();
     setResult(record.result);
     setCopied(false);
   };
@@ -388,21 +396,21 @@ export default function SettlementAuditLauncher({ initialClaim, embedded = false
         <div className="audit-card-heading"><div><span className="eyebrow">01 / SETTLEMENT INPUTS</span><h3>What happened to the payout?</h3></div><span className="audit-step-pill">Your figures</span></div>
         {selectedClaim && <SettlementDocumentExtractor claimId={selectedClaim.id} onApply={applyExtraction} />}
         {!initialClaim && <label className="audit-label">Claim to review
-          <select value={claimId} onChange={event => { setClaimId(event.target.value); setResult(null); }} required>
+          <select value={claimId} onChange={event => { setClaimId(event.target.value); invalidateReview(); }} required>
             {claims.map(claim => <option key={claim.id} value={claim.id}>{claim.claim_number} • {claim.policy_number}</option>)}
           </select>
         </label>}
         { !claims.length && <div className="audit-inline-warning">Submit or load a demo claim first. This review is attached to a claim you own.</div>}
         <div className="audit-number-grid">
-          <label className="audit-label">Garage invoice (₹)<input type="number" min="0.01" step="0.01" value={invoice} onChange={event => { setInvoice(event.target.value); setResult(null); }} required /></label>
-          <label className="audit-label">Surveyor assessment (₹)<input type="number" min="0" step="0.01" value={assessed} onChange={event => { setAssessed(event.target.value); setResult(null); }} required /></label>
-          <label className="audit-label">Actual insurer payout (₹)<input type="number" min="0" step="0.01" value={payout} onChange={event => { setPayout(event.target.value); setResult(null); }} required /></label>
+          <label className="audit-label">Garage invoice (₹)<input type="number" min="0.01" step="0.01" value={invoice} onChange={event => { setInvoice(event.target.value); invalidateReview(); }} required /></label>
+          <label className="audit-label">Surveyor assessment (₹)<input type="number" min="0" step="0.01" value={assessed} onChange={event => { setAssessed(event.target.value); invalidateReview(); }} required /></label>
+          <label className="audit-label">Actual insurer payout (₹)<input type="number" min="0" step="0.01" value={payout} onChange={event => { setPayout(event.target.value); invalidateReview(); }} required /></label>
         </div>
 
-        <div className="audit-subheading"><div><strong>Itemised deductions</strong><span>Enter each amount shown in the settlement statement.</span></div><button type="button" className="audit-add-button" onClick={() => setDeductions(current => [...current, { id: Math.max(0, ...current.map(item => item.id)) + 1, type: 'other', amount: '', reason: '', policy_clause: '' }])}><Plus size={15} /> Add line</button></div>
+        <div className="audit-subheading"><div><strong>Itemised deductions</strong><span>Enter each amount shown in the settlement statement.</span></div><button type="button" className="audit-add-button" onClick={() => { setDeductions(current => [...current, { id: Math.max(0, ...current.map(item => item.id)) + 1, type: 'other', amount: '', reason: '', policy_clause: '' }]); invalidateReview(); }}><Plus size={15} /> Add line</button></div>
         <div className="audit-deductions">
           {deductions.map((item, index) => <div className="audit-deduction-row" key={item.id}>
-            <div className="audit-deduction-top"><span>Deduction {index + 1}</span><button type="button" className="audit-remove-button" aria-label={`Remove deduction ${index + 1}`} onClick={() => { setDeductions(current => current.filter(row => row.id !== item.id)); setResult(null); }}><Trash2 size={14} /></button></div>
+            <div className="audit-deduction-top"><span>Deduction {index + 1}</span><button type="button" className="audit-remove-button" aria-label={`Remove deduction ${index + 1}`} onClick={() => { setDeductions(current => current.filter(row => row.id !== item.id)); invalidateReview(); }}><Trash2 size={14} /></button></div>
             <div className="audit-deduction-fields">
               <label className="audit-label">Type<select value={item.type} onChange={event => updateDeduction(item.id, 'type', event.target.value)}>{deductionTypes.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
               <label className="audit-label">Amount (₹)<input type="number" min="0" step="0.01" value={item.amount} onChange={event => updateDeduction(item.id, 'amount', event.target.value)} placeholder="0" required /></label>
@@ -417,10 +425,10 @@ export default function SettlementAuditLauncher({ initialClaim, embedded = false
 
         <div className="audit-subheading audit-cover-heading"><div><strong>What add-ons are on your policy?</strong><span>Select only what your policy schedule actually shows.</span></div></div>
         <div className="audit-addon-list">
-          <label><input type="checkbox" checked={zeroDep} onChange={event => { setZeroDep(event.target.checked); setResult(null); }} /><span><strong>Zero Depreciation</strong><small>Nil depreciation / bumper-to-bumper add-on</small></span></label>
-          <label><input type="checkbox" checked={consumablesCover} onChange={event => { setConsumablesCover(event.target.checked); setResult(null); }} /><span><strong>Consumables Cover</strong><small>Cover for eligible consumables, subject to policy terms</small></span></label>
-          <label><input type="checkbox" checked={engineProtect} onChange={event => { setEngineProtect(event.target.checked); setResult(null); }} /><span><strong>Engine Protect</strong><small>Specified engine / gearbox damage, subject to the endorsement's conditions</small></span></label>
-          <label><input type="checkbox" checked={returnToInvoiceAddon} onChange={event => { setReturnToInvoiceAddon(event.target.checked); setResult(null); }} /><span><strong>Return to Invoice (RTI)</strong><small>Potentially relevant only where the claim qualifies as TL / CTL under your wording</small></span></label>
+          <label><input type="checkbox" checked={zeroDep} onChange={event => { setZeroDep(event.target.checked); invalidateReview(); }} /><span><strong>Zero Depreciation</strong><small>Nil depreciation / bumper-to-bumper add-on</small></span></label>
+          <label><input type="checkbox" checked={consumablesCover} onChange={event => { setConsumablesCover(event.target.checked); invalidateReview(); }} /><span><strong>Consumables Cover</strong><small>Cover for eligible consumables, subject to policy terms</small></span></label>
+          <label><input type="checkbox" checked={engineProtect} onChange={event => { setEngineProtect(event.target.checked); invalidateReview(); }} /><span><strong>Engine Protect</strong><small>Specified engine / gearbox damage, subject to the endorsement's conditions</small></span></label>
+          <label><input type="checkbox" checked={returnToInvoiceAddon} onChange={event => { setReturnToInvoiceAddon(event.target.checked); invalidateReview(); }} /><span><strong>Return to Invoice (RTI)</strong><small>Potentially relevant only where the claim qualifies as TL / CTL under your wording</small></span></label>
         </div>
 
         <details className="motor-rule-details">
@@ -429,27 +437,27 @@ export default function SettlementAuditLauncher({ initialClaim, embedded = false
             <div className="motor-rule-block">
               <strong>Part depreciation reference schedule</strong>
               <p>Use only when your policy wording confirms these common rates for partial-loss replacement parts. These are not universal policy rules.</p>
-              <label className="extraction-consent"><input type="checkbox" checked={partScheduleConfirmed} onChange={event => { setPartScheduleConfirmed(event.target.checked); setResult(null); }} /><span>I confirmed my policy uses the referenced part-depreciation schedule.</span></label>
+              <label className="extraction-consent"><input type="checkbox" checked={partScheduleConfirmed} onChange={event => { setPartScheduleConfirmed(event.target.checked); invalidateReview(); }} /><span>I confirmed my policy uses the referenced part-depreciation schedule.</span></label>
               <div className="audit-deduction-fields">
                 <label className="audit-label">Part category
-                  <select value={partCategory} onChange={event => { setPartCategory(event.target.value); setResult(null); }}>
+                  <select value={partCategory} onChange={event => { setPartCategory(event.target.value); invalidateReview(); }}>
                     <option value="rubber_plastic_tyres_batteries_airbags">Rubber / plastic, tyres, batteries or airbags · 50%</option>
                     <option value="fibreglass">Fibre-glass component · 30%</option>
                     <option value="glass">Glass part · 0%</option>
                   </select>
                 </label>
-                <label className="audit-label">Part value for depreciation (₹)<input type="number" min="0.01" step="0.01" value={partAmount} onChange={event => { setPartAmount(event.target.value); setResult(null); }} placeholder="e.g. 10000" /></label>
-                <label className="audit-label">Depreciation charged (₹)<input type="number" min="0" step="0.01" value={partDepreciation} onChange={event => { setPartDepreciation(event.target.value); setResult(null); }} placeholder="e.g. 5000" /></label>
+                <label className="audit-label">Part value for depreciation (₹)<input type="number" min="0.01" step="0.01" value={partAmount} onChange={event => { setPartAmount(event.target.value); invalidateReview(); }} placeholder="e.g. 10000" /></label>
+                <label className="audit-label">Depreciation charged (₹)<input type="number" min="0" step="0.01" value={partDepreciation} onChange={event => { setPartDepreciation(event.target.value); invalidateReview(); }} placeholder="e.g. 5000" /></label>
               </div>
               {zeroDep && <p className="motor-rule-caution">Zero Depreciation is selected. The base schedule comparison will be suppressed because the add-on's exclusions and limits vary by wording.</p>}
             </div>
             <div className="motor-rule-block">
               <strong>Potential Total Loss / Constructive Total Loss check</strong>
               <p>Some current Indian motor policy wordings use repair / retrieval cost above 75% of IDV (often before taxes) as a CTL test. IRDAI's 2024 Master Circular requires each insurer to publish its own criteria. Confirm the exact wording before enabling this check.</p>
-              <label className="extraction-consent"><input type="checkbox" checked={ctlThresholdConfirmed} onChange={event => { setCtlThresholdConfirmed(event.target.checked); setResult(null); }} /><span>I confirmed that this product's published TL / CTL criterion uses the 75% of IDV test.</span></label>
+              <label className="extraction-consent"><input type="checkbox" checked={ctlThresholdConfirmed} onChange={event => { setCtlThresholdConfirmed(event.target.checked); invalidateReview(); }} /><span>I confirmed that this product's published TL / CTL criterion uses the 75% of IDV test.</span></label>
               <div className="audit-deduction-fields">
-                <label className="audit-label">Insured Declared Value / IDV (₹)<input type="number" min="0.01" step="0.01" value={idv} onChange={event => { setIdv(event.target.value); setResult(null); }} placeholder="Use policy schedule IDV" /></label>
-                <label className="audit-label">Repair + retrieval estimate before taxes (₹)<input type="number" min="0" step="0.01" value={repairRetrievalCost} onChange={event => { setRepairRetrievalCost(event.target.value); setResult(null); }} placeholder="Use surveyor estimate" /></label>
+                <label className="audit-label">Insured Declared Value / IDV (₹)<input type="number" min="0.01" step="0.01" value={idv} onChange={event => { setIdv(event.target.value); invalidateReview(); }} placeholder="Use policy schedule IDV" /></label>
+                <label className="audit-label">Repair + retrieval estimate before taxes (₹)<input type="number" min="0" step="0.01" value={repairRetrievalCost} onChange={event => { setRepairRetrievalCost(event.target.value); invalidateReview(); }} placeholder="Use surveyor estimate" /></label>
               </div>
             </div>
           </div>
