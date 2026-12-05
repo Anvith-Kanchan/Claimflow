@@ -44,10 +44,10 @@ SYNONYMS = {
 }
 STOP_WORDS = {"about", "after", "against", "also", "amount", "any", "claim", "claims", "from", "have", "into", "item", "items", "more", "policy", "please", "relevant", "shown", "that", "the", "their", "this", "under", "with", "your", "when", "where", "which"}
 TOKEN_RE = re.compile(r"[a-z][a-z0-9/-]{2,}", re.IGNORECASE)
-SECTION_HEADING_RE = re.compile(r"^(?:section|clause|part|chapter|schedule|condition|exclusion|definition|endorsement|add[- ]?on)\\b", re.IGNORECASE)
-CATEGORY_HEADING_RE = re.compile(r"^(?:deductible|depreciation|endorsement|add[- ]?on)\\b", re.IGNORECASE)
-CROSS_REFERENCE_RE = re.compile(r"\\b(subject to|except as provided|notwithstanding|unless otherwise|provided that|as per|in accordance with|read with|refer to|under endorsement)\\b", re.IGNORECASE)
-CLAUSE_REF_RE = re.compile(r"\\b(?:clause|section|condition|endorsement)\\s+(?:no\\.?\\s*)?[A-Z0-9.-]+", re.IGNORECASE)
+SECTION_HEADING_RE = re.compile(r"^(?:section|clause|part|chapter|schedule|condition|exclusion|definition|endorsement|add[- ]?on)\b", re.IGNORECASE)
+CATEGORY_HEADING_RE = re.compile(r"^(?:deductible|depreciation|endorsement|add[- ]?on)\b", re.IGNORECASE)
+CROSS_REFERENCE_RE = re.compile(r"\b(subject to|except as provided|notwithstanding|unless otherwise|provided that|as per|in accordance with|read with|refer to|under endorsement)\b", re.IGNORECASE)
+CLAUSE_REF_RE = re.compile(r"\b(?:clause|section|condition|endorsement)\s+(?:no\.?\s*)?[A-Z0-9.-]+", re.IGNORECASE)
 
 class PolicyClauseReviewError(ValueError):
     """Raised when a policy-evidence lookup request is invalid."""
@@ -79,11 +79,11 @@ def _split_long_text(text: str, limit: int = MAX_EXCERPT_CHARS) -> list[str]:
 def _classify_context(text: str, heading: str) -> list[str]:
     value = (heading + " " + text).lower()
     tags = []
-    if re.search(r"\\b(exclusion|excluded|not covered|shall not cover|will not pay|not payable)\\b", value): tags.append("exclusion_or_limitation")
-    if re.search(r"\\b(endorsement|add[- ]?on|rider|waiver)\\b", value): tags.append("endorsement_or_add_on")
-    if re.search(r"\\b(schedule|policy schedule|customer information sheet|certificate of insurance)\\b", value): tags.append("schedule_or_information_sheet")
-    if re.search(r"\\b(definition|means|shall mean|defined as)\\b", value): tags.append("definition")
-    if re.search(r"\\b(condition|warranty|obligation|shall ensure|must notify)\\b", value): tags.append("condition_or_warranty")
+    if re.search(r"\b(exclusion|excluded|not covered|shall not cover|will not pay|not payable)\b", value): tags.append("exclusion_or_limitation")
+    if re.search(r"\b(endorsement|add[- ]?on|rider|waiver)\b", value): tags.append("endorsement_or_add_on")
+    if re.search(r"\b(schedule|policy schedule|customer information sheet|certificate of insurance)\b", value): tags.append("schedule_or_information_sheet")
+    if re.search(r"\b(definition|means|shall mean|defined as)\b", value): tags.append("definition")
+    if re.search(r"\b(condition|warranty|obligation|shall ensure|must notify)\b", value): tags.append("condition_or_warranty")
     if CROSS_REFERENCE_RE.search(value) or CLAUSE_REF_RE.search(value): tags.append("cross_reference")
     return tags
 
@@ -92,7 +92,7 @@ def _source_excerpts(source_pages: list[dict[str, Any]]) -> list[dict[str, Any]]
     for source_page in source_pages:
         page = source_page.get("page")
         page_number = page if isinstance(page, int) and not isinstance(page, bool) else None
-        text = str(source_page.get("text") or "").replace("\\r\\n", "\\n").replace("\\r", "\\n")
+        text = str(source_page.get("text") or "").replace("\r\n", "\n").replace("\r", "\n")
         heading, body = "", []
         def flush():
             nonlocal body
@@ -102,8 +102,8 @@ def _source_excerpts(source_pages: list[dict[str, Any]]) -> list[dict[str, Any]]
                 excerpts.append({"page": page_number, "heading": heading[:180], "excerpt": part[:MAX_EXCERPT_CHARS],
                     "relationship_tags": _classify_context(part, heading),
                     "clause_references": sorted(set(CLAUSE_REF_RE.findall(part)))[:8]})
-        for raw in text.split("\\n"):
-            line = re.sub(r"\\s+", " ", raw).strip()
+        for raw in text.split("\n"):
+            line = re.sub(r"\s+", " ", raw).strip()
             if not line: flush()
             elif _is_heading(line):
                 flush()
