@@ -35,6 +35,7 @@ def create_app(test_config: dict | None = None) -> Flask:
         SECRET_KEY=secret_key or "local-development-only-change-me",
         SQLALCHEMY_DATABASE_URI=os.getenv("DATABASE_URL", "sqlite:///claimflow.db"),
         SQLALCHEMY_TRACK_MODIFICATIONS=False,
+        APP_TIMEZONE=os.getenv("APP_TIMEZONE", "Asia/Kolkata"),
         JWT_SECRET_KEY=jwt_secret_key or "local-jwt-secret-change-me",
         JWT_ACCESS_TOKEN_EXPIRES=timedelta(hours=8),
         JWT_TOKEN_LOCATION=["headers"],
