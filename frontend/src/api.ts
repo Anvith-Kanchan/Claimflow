@@ -19,9 +19,17 @@ export function getToken() {
   return localStorage.getItem(TOKEN_KEY);
 }
 
-export function saveToken(token: string | null) {
+export function saveToken(token: string | null | undefined) {
   if (token) localStorage.setItem(TOKEN_KEY, token);
   else localStorage.removeItem(TOKEN_KEY);
+}
+
+function readCookie(name: string): string | null {
+  if (typeof document === 'undefined') return null;
+  const item = document.cookie.split(';').map(value => value.trim()).find(value => value.startsWith(name + '='));
+  if (!item) return null;
+  try { return decodeURIComponent(item.slice(name.length + 1)); }
+  catch { return item.slice(name.length + 1); }
 }
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -30,10 +38,15 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   if (options.body && !(options.body instanceof FormData) && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
   const token = getToken();
   if (token) headers.set('Authorization', `Bearer ${token}`);
+  const method = (options.method || 'GET').toUpperCase();
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) {
+    const csrf = readCookie('csrf_access_token');
+    if (csrf) headers.set('X-CSRF-TOKEN', csrf);
+  }
 
   let response: Response;
   try {
-    response = await fetch(`${API_BASE}${path}`, { ...options, headers });
+    response = await fetch(`${API_BASE}${path}`, { ...options, headers, credentials: 'include' });
   } catch {
     throw new ApiError('Unable to reach ClaimFlow. Check that the API server is running.', 0, 'network_error');
   }
@@ -48,13 +61,16 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 
 export const api = {
   async login(email: string, password: string) {
-    return request<{ access_token: string; user: User }>('/auth/login', {
+    return request<{ access_token?: string; user: User }>('/auth/login', {
       method: 'POST',
       body: JSON.stringify({ email, password }),
     });
   },
   async me() {
     return request<{ user: User }>('/auth/me');
+  },
+  async logout() {
+    return request<{ logged_out: boolean }>('/auth/logout', { method: 'POST' });
   },
   async claims(params: { status?: string; q?: string; page?: number; per_page?: number } = {}) {
     const query = new URLSearchParams({
@@ -111,6 +127,32 @@ export const api = {
     return request<{ item: PolicyClauseReview; claim_number: string }>('/claims/' + claimId + '/policy-clause-review', {
       method: 'POST',
       body: payload instanceof FormData ? payload : JSON.stringify(payload),
+    });
+  },
+  async documentCompleteness(claimId: number, documents: Array<{ type: string; provided: boolean; source_name?: string; page?: number | null }>) {
+    return request<{ item: any; claim_number: string }>(`/claims/${claimId}/document-completeness`, {
+      method: 'POST',
+      body: JSON.stringify({ documents }),
+    });
+  },
+  async compareLineItems(claimId: number, payload: {
+    invoice_lines: Array<{ description: string; amount: string }>;
+    assessment_lines: Array<{ description: string; amount: string }>;
+  }) {
+    return request<{ item: any; claim_number: string }>(`/claims/${claimId}/line-item-comparison`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  async createEscalationDossier(claimId: number, payload: {
+    settlement: SettlementAuditInput;
+    evidence_refs: Array<{ label: string; source_name: string; page?: number | null; excerpt?: string }>;
+    invoice_lines?: Array<{ description: string; amount: string }>;
+    assessment_lines?: Array<{ description: string; amount: string }>;
+  }) {
+    return request<{ item: any; audit: SettlementAuditResult; claim_number: string }>(`/claims/${claimId}/escalation-dossier`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
     });
   },
   async extractSettlement(claimId: number, payload: { source_text: string; source_name?: string } | FormData) {

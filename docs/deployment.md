@@ -6,7 +6,8 @@ ClaimFlow is a portfolio prototype, not a production insurance platform. This gu
 
 - Caddy terminates HTTPS and proxies to the frontend Nginx container.
 - Nginx serves the React build and proxies /api to the Flask API.
-- Flask connects to PostgreSQL on the private Compose network.
+- Flask connects to PostgreSQL and Redis on the private Compose network.
+- Redis stores shared rate-limit counters and is not published directly to the internet.
 - PostgreSQL and the Flask API are not published directly to the internet.
 - The OpenAI key is optional and remains in the backend environment only.
 
@@ -30,6 +31,11 @@ POSTGRES_PASSWORD=replace-with-a-long-random-password
 SECRET_KEY=replace-with-a-random-secret-at-least-32-characters
 JWT_SECRET_KEY=replace-with-a-different-random-secret-at-least-32-characters
 CORS_ORIGINS=https://demo.example.com
+RATELIMIT_STORAGE_URI=redis://redis:6379/0
+TRUSTED_PROXY_HOPS=2
+JWT_COOKIE_SAMESITE=Lax
+CLAIMFLOW_EMBEDDINGS_ENABLED=false
+CLAIMFLOW_RERANKER_ENABLED=false
 OPENAI_API_KEY=
 OPENAI_MODEL=gpt-5.6
 ```
@@ -51,21 +57,28 @@ Caddy obtains and renews TLS certificates automatically after DNS and firewall a
 ## Verify
 
 - Visit https://demo.example.com/api/health and expect status ok.
+- Visit https://demo.example.com/api/ready and expect database reachable.
+- Confirm responses include X-Request-ID and the limiter uses the Redis service.
+- Confirm the login response sets a Secure HttpOnly session cookie and does not return the JWT in JSON.
 - Visit https://demo.example.com and confirm the frontend loads.
 - Sign in with the demo credentials only if this deployment is intentionally a fictional demo.
 - Check customer and admin workflows, PDF size/page limits, policy lookup, settlement audit, saved snapshot and admin settlement gate.
 - Confirm ports 5000 and 5432 are not publicly reachable.
 - Confirm browser requests use HTTPS and the frontend calls same-origin /api.
+- Confirm unsafe cookie-authenticated requests include the double-submit CSRF header and logout clears session cookies.
+- For this Caddy → Nginx → Flask chain, set TRUSTED_PROXY_HOPS=2; set the value to the actual trusted proxy chain if topology changes.
 
 ## Demo-account warning
 
 The seeded demo accounts and passwords are intentionally public in this repository. A public deployment with those credentials is a shared fictional demo, not a secure private staging environment. Anyone who knows the credentials can sign in and create or modify demo data. Do not enter real personal, policy or financial information. For a private evaluation, restrict access at the network / reverse-proxy layer or implement proper account provisioning and access controls before sharing the URL.
 
-Do not expose this deployment as a real insurance service. It has no production-grade rate limiting, malware scanning, formal migration workflow, refresh-token revocation, account recovery, privacy operations or tested disaster recovery.
+Do not expose this deployment as a real insurance service. Shared rate limiting and migrations are implemented, but this demo still lacks malware scanning, refresh-token rotation/revocation, account recovery, formal privacy operations, immutable audit retention and tested disaster recovery.
 
 ## Operations
 
-- Back up PostgreSQL before upgrades and test restores.
+- Back up PostgreSQL before upgrades and test restores. The migration scripts live in `backend/migrations`; Compose runs `flask --app run db upgrade` before the one-shot seeder. Locally, run this from the **backend** folder before `python -m app.seed`.
+- Set TRUSTED_PROXY_HOPS to the exact trusted proxy chain. Do not trust arbitrary forwarded headers from untrusted clients.
+- Optional FastEmbed models are disabled by default. First use may download model artefacts; pre-warm the cache and measure resource usage before enabling them on a public demo host.
 - Review logs for errors without logging tokens, source documents or personal data.
 - Rotate application secrets if exposed; rotating JWT_SECRET_KEY invalidates existing access tokens.
 - Update images and dependencies deliberately, run CI, and deploy a reviewed commit.

@@ -5,7 +5,7 @@ import {
   ChevronDown, CircleHelp, Clock3, FileCheck2, FileText, Filter,
   LayoutDashboard, LogOut, Menu, Plus, Search, ShieldCheck, Sparkles, X,
 } from 'lucide-react';
-import { ApiError, api, getToken, saveToken } from './api';
+import { ApiError, api, saveToken } from './api';
 import type { Claim, ClaimHistoryEvent, ClaimStatus, PaginatedClaims, Policy, User, SettlementAuditInput, SettlementAuditResult } from './types';
 import SettlementAuditLauncher from './SettlementAuditLauncher';
 
@@ -444,10 +444,7 @@ export default function App() {
   const [checkingSession, setCheckingSession] = useState(true);
 
   useEffect(() => {
-    if (!getToken()) {
-      setCheckingSession(false);
-      return;
-    }
+    // Try the HttpOnly cookie session first; development can still use the bearer-token fallback.
     api.me().then(response => setUser(response.user)).catch(() => saveToken(null)).finally(() => setCheckingSession(false));
   }, []);
 
@@ -458,8 +455,10 @@ export default function App() {
   };
 
   const handleLogout = useCallback(() => {
-    saveToken(null);
-    setUser(null);
+    void api.logout().catch(() => undefined).finally(() => {
+      saveToken(null);
+      setUser(null);
+    });
   }, []);
 
   if (checkingSession) return <div className="full-loading"><div className="spinner" />Opening your workspace…</div>;

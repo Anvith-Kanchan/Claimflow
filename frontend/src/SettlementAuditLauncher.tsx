@@ -10,6 +10,7 @@ import './settlement.css';
 import EscalationPack from './EscalationPack';
 import SettlementDocumentExtractor from './SettlementDocumentExtractor';
 import PolicyClauseFinder from './PolicyClauseFinder';
+import EvidenceResolutionPanel from './EvidenceResolutionPanel';
 
 const currency = new Intl.NumberFormat('en-IN', {
   style: 'currency', currency: 'INR', maximumFractionDigits: 0,
@@ -433,6 +434,12 @@ export default function SettlementAuditLauncher({ initialClaim, embedded = false
         {selectedClaim && <PolicyClauseFinder
           claimId={selectedClaim.id}
           deductions={deductions.map(({ type, reason, policy_clause }) => ({ type, reason, policy_clause }))}
+        />}
+
+        {selectedClaim && <EvidenceResolutionPanel
+          claimId={selectedClaim.id}
+          claimNumber={selectedClaim.claim_number}
+          settlement={buildPayload()}
         />}
 
         <div className="audit-subheading audit-cover-heading"><div><strong>What add-ons are on your policy?</strong><span>Select only what your policy schedule actually shows.</span></div></div>

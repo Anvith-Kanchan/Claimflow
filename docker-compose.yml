@@ -13,17 +13,31 @@ services:
       timeout: 5s
       retries: 10
 
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - claimflow-redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   seed:
     build: ./backend
-    command: ["python", "-m", "app.seed"]
+    command: ["sh", "-c", "flask --app run db upgrade && python -m app.seed"]
     environment:
       APP_ENV: ${APP_ENV:-development}
       DATABASE_URL: postgresql+psycopg://claimflow:${POSTGRES_PASSWORD:-local-demo-password}@db:5432/claimflow
       SECRET_KEY: ${SECRET_KEY:-local-development-secret-change-me}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-local-jwt-secret-change-me}
-      CORS_ORIGINS: http://localhost:8080
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
+      RATELIMIT_STORAGE_URI: ${RATELIMIT_STORAGE_URI:-redis://redis:6379/0}
     depends_on:
       db:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     restart: "no"
 
@@ -34,12 +48,18 @@ services:
       DATABASE_URL: postgresql+psycopg://claimflow:${POSTGRES_PASSWORD:-local-demo-password}@db:5432/claimflow
       SECRET_KEY: ${SECRET_KEY:-local-development-secret-change-me}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-local-jwt-secret-change-me}
-      CORS_ORIGINS: http://localhost:8080
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-5.6}
+      RATELIMIT_STORAGE_URI: ${RATELIMIT_STORAGE_URI:-redis://redis:6379/0}
+      TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-1}
+      CLAIMFLOW_EMBEDDINGS_ENABLED: ${CLAIMFLOW_EMBEDDINGS_ENABLED:-false}
+      CLAIMFLOW_RERANKER_ENABLED: ${CLAIMFLOW_RERANKER_ENABLED:-false}
     depends_on:
       seed:
         condition: service_completed_successfully
+      redis:
+        condition: service_healthy
 
   web:
     build: ./frontend
@@ -66,5 +86,6 @@ services:
 
 volumes:
   claimflow-postgres:
+  claimflow-redis:
   caddy_data:
   caddy_config:

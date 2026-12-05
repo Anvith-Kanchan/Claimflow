@@ -18,10 +18,11 @@ The product is designed around one principle: **make every rupee explainable wit
 | Frontend | React 19, TypeScript, Vite |
 | Backend | Python, Flask, SQLAlchemy |
 | Persistence | SQLite locally; PostgreSQL in Docker Compose |
-| Policy evidence step | Hybrid lexical retrieval (synonyms, BM25-style ranking, RRF and related context); no external API key |
-| AI-assisted step | Optional, consent-based settlement-document extraction into a reviewable draft |
+| Policy evidence step | Category-anchored lexical retrieval + RRF; optional local FastEmbed vectors and local cross-encoder reranking of primary/context candidates |
+| AI-assisted step | Optional, consent-based settlement-document extraction with source-grounded ambiguous-value handling |
 | Calculation step | Deterministic server-side settlement audit using Decimal arithmetic |
-| Tests | pytest, TypeScript/Vite production build, GitHub Actions CI |
+| Evidence workflow | Document completeness, suggested invoice/survey line matching and source-referenced clarification dossier |
+| Tests | pytest + Hypothesis, SQLite/PostgreSQL CI, TypeScript/Vite production build and Playwright smoke test |
 
 ## The core workflow
 
@@ -35,7 +36,8 @@ ClaimFlow connects source evidence, human verification, deterministic settlement
 6. **Run the deterministic audit.** The Flask API recalculates the settlement using the submitted figures and current claim / policy context. No language model is used for the arithmetic.
 7. **Understand the result.** A rupee waterfall reconciles invoice → surveyor assessment → itemised deductions → calculated payout → actual payout. Flags identify gaps and evidence worth requesting.
 8. **Choose what to retain or send.** The user can explicitly save a source-document-free audit snapshot, copy an explanation request, or prepare an escalation pack.
-9. **Apply the admin guardrail.** Before an administrator marks an approved claim as settled, the API requires a fresh settlement review. Review / warning findings require explicit acknowledgement and a documented reason.
+9. **Complete the evidence picture.** Mark which core documents are available, compare invoice and survey line items, and prepare a clarification dossier with user-entered source filenames/pages.
+10. **Apply the admin guardrail.** Before an administrator marks an approved claim as settled, the API requires a fresh settlement review. Review / warning findings require explicit acknowledgement and a documented reason.
 
 The review is **evidence-first, not verdict-first**. A flag means “verify this against the policy wording and supporting documents”; it does not mean the insurer is necessarily wrong.
 
@@ -71,7 +73,7 @@ The reader accepts:
 - PNG, JPG and WebP images up to **4 MB**.
 - Pasted insurer email / SMS or other settlement text up to **30,000 characters**.
 
-The extraction response uses a strict JSON Schema draft. For text sources, ClaimFlow checks that each quoted excerpt exists in the supplied text and contains the extracted amount. This validates the quote against the source string; it does **not** prove the model chose the correct financial line. For images, there is no selectable text layer to match, so the user must compare each proposed value with the preview. The user must explicitly confirm and apply the draft before the audit form is populated.
+The extraction response uses a strict JSON Schema draft. For text sources, ClaimFlow checks that each quoted excerpt exists in the supplied text and contains the extracted amount. This validates the quote against the source string; it does **not** prove the model chose the correct financial line. When two or more distinct source-grounded amounts compete for a field, ClaimFlow clears the selected value and presents verified candidates for the user to choose. For images, there is no selectable text layer to match, so the user must compare each proposed value with the preview. The user must explicitly confirm and apply the draft before the audit form is populated.
 
 The project includes three fictional text-document packets for upload-to-audit demonstrations. They combine sample garage, survey, policy and settlement information; all figures and documents are fictional.
 
@@ -79,11 +81,19 @@ The project includes three fictional text-document packets for upload-to-audit d
 
 ### Policy Clause Finder
 
-The Policy Clause Finder is separate from AI settlement extraction. Upload a selectable-text policy PDF or paste wording and it searches each deduction using category / exact phrase matching, curated motor-policy synonyms, corpus-local BM25-style lexical ranking and reciprocal-rank fusion (RRF). It returns up to three primary candidate excerpts per deduction, with detected headings, matched terms and page numbers where available. A separate context panel surfaces likely exclusions / limitations, endorsements / add-ons, schedules, definitions, conditions and cross-references elsewhere in the supplied text.
+The Policy Clause Finder is separate from AI settlement extraction. Upload a selectable-text policy PDF or paste wording and it searches each deduction using category-anchored phrase matching, curated motor-policy synonyms, corpus-local BM25 ranking and reciprocal-rank fusion (RRF). BM25 and dense similarity may reorder candidates, but cannot make an unrelated generic passage a category match. It returns up to three primary candidate excerpts per deduction with page references, matched terms and detected relationships.
 
-This is explainable **hybrid lexical retrieval**, not vector-embedding retrieval or true semantic understanding. It requires **no OpenAI API key**, makes no external model call and does not save the supplied policy source. Related context is based on detected wording and document order; it is not guaranteed to be legally or structurally linked to a primary candidate.
+Optional dense retrieval and cross-encoder reranking use FastEmbed models locally. They are disabled by default, require the optional `backend/requirements-ml.txt`, and do not send policy text to a hosted embedding or reranking service. Explicit Clause/Section/Endorsement/Schedule references are resolved only when one unique matching heading exists in the supplied wording. Missing or duplicate targets are reported as unresolved or ambiguous. Other exclusions, endorsements and conditions are shown as contextual leads labelled as unverified relationships, not asserted legal dependencies. The policy source is processed in memory and is not saved by ClaimFlow.
 
 A candidate passage is not proof that a deduction is valid or invalid, and no candidate found does not prove that the policy lacks an applicable provision. The user must read the full wording with the schedule, definitions, add-ons, endorsements, exclusions, conditions and claim facts. Retrieved passages are not automatically inserted into the settlement audit's policy-clause field.
+
+### Evidence-to-resolution workspace
+
+- A claim-scoped checklist for the garage invoice, surveyor/loss assessor report, settlement advice and policy schedule, with optional endorsements, photographs, payment proof and insurer correspondence.
+- A one-to-one text-similarity suggestion between garage invoice and surveyor line descriptions, highlighting unmatched and possible-match items for human review.
+- A clarification dossier that recomputes the settlement audit server-side and includes user-entered filenames, pages and excerpts. It is a draft only; no message is sent, no documents are attached, and the entered references are not independently authenticated.
+
+The checklist records document presence only. The line-item matcher does not establish equivalent parts, quantities, tax treatment or policy coverage.
 
 ### Saved audit snapshots
 
@@ -141,7 +151,7 @@ Run the seed command described in the local setup section.
 - **CLM-DEMO-1002**: fictional windshield claim in under-review state.
 - **CLM-DEMO-1003**: fictional front-bumper / headlamp claim in approved state for the pre-settlement gate demo.
 
-The seed command is idempotent: it creates missing demo records without resetting existing data. It calls db.create_all() for local convenience, including the saved-audit table.
+The seed command is idempotent: it creates missing demo records without resetting existing data. Schema creation and upgrades are handled by Flask-Migrate/Alembic. Run the migration before seeding.
 
 ## Tech stack
 
@@ -155,8 +165,11 @@ The seed command is idempotent: it creates missing demo records without resettin
 | Database | SQLite locally, PostgreSQL 17 in Compose | Relational claim and audit data |
 | AI extraction | OpenAI Responses API, strict JSON Schema | Candidate extraction only; no settlement decision |
 | PDF parsing | pypdf | Selectable-text PDF extraction |
-| Tests | pytest | API, workflow, extraction and settlement-rule tests |
-| Runtime | Gunicorn, Nginx, Docker Compose | Production-style local deployment |
+| Tests | pytest, Hypothesis, Playwright | API, property, integration and browser smoke tests |
+| Retrieval ML (optional) | FastEmbed | Local dense embeddings and cross-encoder reranking; disabled by default |
+| Database migrations | Flask-Migrate / Alembic | Versioned SQLite/PostgreSQL schema changes |
+| Rate limiting | Flask-Limiter + Redis | Shared per-client endpoint limits in deployment |
+| Runtime | Gunicorn, Nginx, Docker Compose, Redis | Demo/staging deployment with optional Caddy HTTPS |
 
 ## Architecture
 
@@ -241,11 +254,12 @@ Install dependencies, seed the demo data and start the API:
 ~~~bash
 python -m pip install --upgrade pip
 pip install -r requirements.txt
+flask --app run db upgrade
 python -m app.seed
 python run.py
 ~~~
 
-The API is available at http://localhost:5000. Check http://localhost:5000/api/health for the API health response. Claim incident dates use APP_TIMEZONE, which defaults to Asia/Kolkata.
+The API is available at http://localhost:5000. Check http://localhost:5000/api/health for liveness and http://localhost:5000/api/ready for database readiness. Claim incident dates use APP_TIMEZONE, which defaults to Asia/Kolkata. Local development uses in-memory rate-limit storage; production must use shared Redis storage.
 
 ### 2. Start the frontend
 
@@ -274,11 +288,30 @@ For Docker Compose, put these values in a repository-root **.env** file because 
 
 The source is sent to the configured AI provider only after the user consents in the UI. ClaimFlow reads the upload in memory and does not save the source file or pasted text. Requests use Responses API store=false to disable response-object storage. This does not override the provider's applicable service terms or abuse-monitoring controls. Redact unnecessary personal details before submitting a document.
 
+### 4. Enable optional local policy embeddings and reranking
+
+The lexical path works without optional ML dependencies. To enable local dense retrieval and cross-encoder reranking, run from the **repository root**:
+
+~~~bash
+cd backend
+pip install -r requirements-ml.txt
+~~~
+
+Then add the following to **backend/.env**:
+
+~~~dotenv
+CLAIMFLOW_EMBEDDINGS_ENABLED=true
+CLAIMFLOW_RERANKER_ENABLED=true
+~~~
+
+The default BGE and cross-encoder model artefacts are downloaded to a local cache on first use. Model downloads need network access once; policy queries and inference then run locally. Keep the flags disabled on CPU-constrained hosts until you have warmed the model cache and measured latency. The returned dense similarity is a ranking signal, not a confidence score or coverage probability.
+
 ### Local setup notes
 
 - The default local database is SQLite at the backend instance's configured database path.
 - Manual entry, fictional Lens scenarios and the claims workflow do not require an AI key.
 - The local seed command creates missing records but does not reset an existing database.
+- After installing dependencies and before seeding, run `flask --app run db upgrade` from the **backend** directory.
 - If you need a clean demo database, stop the backend and remove the local SQLite database file only after confirming that it contains no data you need.
 
 ## Run with Docker Compose
@@ -292,10 +325,11 @@ docker compose up --build
 Open http://localhost:8080.
 
 Compose starts:
-1. PostgreSQL 17.
-2. A one-shot seed service after PostgreSQL is healthy.
+1. PostgreSQL 17 and Redis 7.
+2. A one-shot migration + seed service after PostgreSQL and Redis are healthy.
 3. The Flask / Gunicorn API after seeding completes.
 4. The Nginx-served frontend.
+5. Optional Caddy HTTPS termination when the production profile is enabled.
 
 The PostgreSQL data is stored in the named Docker volume. To stop the services, use:
 
@@ -311,7 +345,7 @@ docker compose down -v
 
 ### Production-like Compose configuration
 
-Set APP_ENV=production and strong, distinct values for SECRET_KEY, JWT_SECRET_KEY and POSTGRES_PASSWORD in the repository-root .env file. The application requires both signing secrets to be at least 32 characters and different from each other in production mode. Never reuse the committed local Compose defaults in a public deployment. Do not expose the seeded demo accounts or public demo passwords in a real deployment.
+Set APP_ENV=production and strong, distinct values for SECRET_KEY, JWT_SECRET_KEY and POSTGRES_PASSWORD in the repository-root .env file. The application requires both signing secrets to be at least 32 characters and different from each other in production mode, and requires shared Redis-backed rate-limit storage. Browser sessions use HttpOnly Secure cookies with CSRF protection; the production login response does not expose the JWT in JSON. Set CORS_ORIGINS to the public HTTPS origin and TRUSTED_PROXY_HOPS to the actual trusted proxy chain. Never reuse the committed local Compose defaults in a public deployment. Do not expose the seeded demo accounts or public demo passwords in a real deployment.
 
 ## Policy-specific checks and important limitations
 
@@ -397,13 +431,15 @@ The API owns the transition rules. A customer cannot approve their own claim. A 
 
 Base URL in local development: http://localhost:5000/api
 
-All authenticated endpoints require an Authorization: Bearer access-token header.
+Browser clients use the HttpOnly access-token cookie and send the double-submit CSRF header for unsafe requests. Scripts and integration clients may use an Authorization: Bearer access-token header.
 
 | Method | Endpoint | Access | Description |
 |---|---|---|---|
-| GET | /health | Public | API health check |
-| POST | /auth/login | Public | Sign in and receive a JWT |
+| GET | /health | Public | API liveness |
+| GET | /ready | Public | Database readiness |
+| POST | /auth/login | Public | Create cookie session (development may also return JWT) |
 | GET | /auth/me | Authenticated | Get the current account |
+| POST | /auth/logout | Authenticated | Clear session cookies |
 | GET | /policies | Customer / Admin | List visible policies |
 | POST | /claims | Customer | Submit a claim |
 | GET | /claims | Authenticated | List visible claims; supports status, q, page and per_page |
@@ -411,7 +447,10 @@ All authenticated endpoints require an Authorization: Bearer access-token header
 | GET | /claims/{id}/history | Owner / Admin | Get the activity trail |
 | POST | /claims/{id}/settlement-audit | Owner / Admin | Reconcile settlement figures and surface evidence questions |
 | POST | /claims/{id}/settlement-extraction | Owner / Admin | Extract a candidate draft from PDF / image / pasted text; AI key required |
-| POST | /claims/{id}/policy-clause-review | Owner / Admin | Find candidate passages in policy PDF / pasted wording; no AI key required |
+| POST | /claims/{id}/policy-clause-review | Owner / Admin | Find category-anchored candidate passages; optional local embeddings |
+| POST | /claims/{id}/document-completeness | Owner / Admin | Check core/supporting evidence presence |
+| POST | /claims/{id}/line-item-comparison | Owner / Admin | Suggest one-to-one invoice/survey line matches |
+| POST | /claims/{id}/escalation-dossier | Owner / Admin | Recompute audit and prepare a source-referenced clarification draft |
 | POST / GET / DELETE | /claims/{id}/settlement-audits | Owner / Admin | Explicitly save, list or delete audit snapshots |
 | PATCH | /claims/{id}/status | Admin | Apply an allowed status transition; settlement has an additional review gate |
 
@@ -429,8 +468,8 @@ ClaimFlow has deliberate demo safeguards, but it is not production-ready:
 - The application checks the current database role for privileged actions.
 - Uploaded source documents and pasted text are processed for extraction but are not persisted by ClaimFlow.
 - Saved review snapshots retain structured settlement figures and outputs only, not source documents.
-- The demo stores its JWT in browser local storage for simplicity. A production system should use secure HttpOnly / SameSite cookies or a backend-for-frontend, along with refresh-token rotation and revocation.
-- A production deployment also needs managed secrets, database migrations, rate limiting, malware-scanned uploads, retention policies, structured observability, backups, privacy controls, threat modelling and deployment-specific review.
+- Browser sessions use HttpOnly JWT cookies, SameSite=Lax, Secure cookies in production and double-submit CSRF protection for unsafe requests. Bearer authorization remains supported for scripts and test clients; local development may return a bearer token, while production omits the JWT from JSON. Refresh-token rotation/revocation is not implemented yet.
+- Shared Redis-backed rate limiting, request IDs, basic request timing/status logs, health/readiness checks and Alembic migrations are implemented. Production still needs malware-scanned uploads, formal retention/privacy operations, immutable audit retention, account recovery, tested backups/restores, alerting, threat modelling and deployment-specific security review.
 
 Do not deploy the public demo credentials or local secret defaults to a public environment.
 
@@ -438,14 +477,14 @@ Do not deploy the public demo credentials or local secret defaults to a public e
 
 This is a portfolio / buildathon MVP, not a live insurance platform. Deliberate next steps include:
 
-- Add database migrations with Flask-Migrate / Alembic; local seeding currently uses db.create_all().
-- Replace local-storage JWT handling with a secure cookie or backend-for-frontend design, then add refresh-token rotation, revocation and rate limiting.
-- Add end-to-end browser tests for the complete customer and admin journeys.
-- Add secure document upload workflows with malware scanning if source retention is ever introduced.
-- Add structured logs, correlation IDs, metrics, backup / restore procedures and audit-retention policies.
+- Add refresh-token rotation/revocation, account recovery and session/device management, followed by independent authentication review.
+- Expand the Playwright smoke test into full customer/admin journeys, including extraction, policy lookup, evidence matching and the settlement guard.
+- Add malware-scanned/quarantined file handling before accepting real policyholder documents.
+- Add metrics, dashboards, alerting, tested backup/restore procedures and stronger audit-retention guarantees.
 - Expand policy-specific calculations only when backed by exact policy wording and tests.
 - Add deployment-specific security review and privacy controls before handling real policyholder information.
-- Validate policy retrieval with a labelled set of real policy passages and human relevance judgements before claiming semantic accuracy.
+- Expand the synthetic regression fixtures into an expert-labelled set of redacted/licensed real policy passages before claiming retrieval quality or semantic accuracy.
+- Run the five-session usability protocol with real motor-claim experience. No external user sessions or impact measures are claimed yet.
 
 ## Repository map
 
@@ -453,15 +492,20 @@ This is a portfolio / buildathon MVP, not a live insurance platform. Deliberate 
 .
 ├── backend/
 │   ├── app/
-│   │   ├── document_extraction.py   # Consent-based AI extraction proposal
+│   │   ├── document_extraction.py   # Consent-based extraction and evidence validation
+│   │   ├── evidence_intelligence.py # Completeness, line matching and dossier drafts
 │   │   ├── models.py                # Users, policies, claims and audit records
-│   │   ├── policy_clause_review.py  # Hybrid lexical retrieval and context links
+│   │   ├── policy_clause_review.py  # Category-anchored lexical + optional local dense retrieval
 │   │   ├── routes.py                # Auth, claim and settlement API
 │   │   ├── seed.py                  # Fictional demo users and claims
 │   │   └── settlement_audit.py      # Deterministic settlement calculations
-│   ├── tests/                       # API, workflow, extraction and audit tests
+│   ├── migrations/                  # Alembic schema history
+│   ├── scripts/                     # Retrieval evaluation utility
+│   ├── tests/                       # API, property, PostgreSQL and browser tests
 │   ├── requirements.txt
-│   └── requirements-dev.txt
+│   ├── requirements-dev.txt
+│   ├── requirements-ml.txt
+│   └── requirements-e2e.txt
 ├── frontend/
 │   └── src/
 │       ├── App.tsx
@@ -470,6 +514,8 @@ This is a portfolio / buildathon MVP, not a live insurance platform. Deliberate 
 │       ├── PolicyClauseFinder.tsx
 │       └── EscalationPack.tsx
 ├── docs/
+│   ├── evaluation/
+│   │   └── policy-retrieval-regression.json
 │   ├── api.md
 │   ├── architecture.md
 │   ├── industry-problem.md

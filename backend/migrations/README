@@ -1,0 +1,7 @@
+ClaimFlow database migrations
+
+The initial migration is compatible with fresh databases and with the original
+prototype schema created by db.create_all(). Existing tables are left intact;
+missing tables and indexes are created. Review every future autogenerate
+revision before applying it. Do not use db.create_all() as a production schema
+upgrade mechanism.
