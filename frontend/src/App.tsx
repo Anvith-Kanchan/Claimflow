@@ -80,30 +80,34 @@ function LoginScreen({ onLogin }: { onLogin: (email: string, password: string) =
     }
   };
 
-  const fillDemo = (role: 'customer' | 'admin') => {
-    if (role === 'admin') {
-      setEmail('admin@claimflow.demo');
-      setPassword('Admin123!');
-    } else {
-      setEmail('alex@claimflow.demo');
-      setPassword('Customer123!');
-    }
+  const enterDemo = async (role: 'customer' | 'admin') => {
+    const credentials = role === 'admin'
+      ? { email: 'admin@claimflow.demo', password: 'Admin123!' }
+      : { email: 'alex@claimflow.demo', password: 'Customer123!' };
+    setBusy(true);
     setError('');
+    try {
+      await onLogin(credentials.email, credentials.password);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to enter the demo.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   return <main className="login-page">
     <section className="login-story">
-      <div className="story-top"><Brand /><span className="story-kicker">INSURANCE, MADE CLEAR.</span></div>
+      <div className="story-top"><Brand /><span className="story-kicker">MOTOR CLAIM SETTLEMENTS, MADE CLEAR.</span></div>
       <div className="story-content">
-        <div className="eyebrow"><Sparkles size={14} /> A calmer claims experience</div>
-        <h1>Clarity when<br /><em>it matters most.</em></h1>
-        <p>One place to submit, review and follow every claim — with the details and next steps always in view.</p>
+        <div className="eyebrow"><Sparkles size={14} /> CLAIMFLOW LENS</div>
+        <h1>Make every<br /><em>rupee explainable.</em></h1>
+        <p>Turn garage bills, survey assessments and insurer payouts into an evidence-first settlement review. AI extracts the draft; deterministic Python checks the numbers.</p>
         <div className="story-proof">
           <div className="proof-icon"><Check size={16} /></div>
-          <div><strong>Every step, accounted for.</strong><span>Transparent status updates and a complete activity trail.</span></div>
+          <div><strong>Evidence first. Not verdict first.</strong><span>Verify the source figures, reconcile the rupees and ask better questions.</span></div>
         </div>
       </div>
-      <div className="story-bottom"><span>BUILT FOR PEOPLE, NOT PAPERWORK.</span><span>CLAIMFLOW / 01</span></div>
+      <div className="story-bottom"><span>AI READS. DETERMINISTIC CODE RECONCILES.</span><span>CLAIMFLOW / 01</span></div>
       <div className="story-orb orb-one" /><div className="story-orb orb-two" />
     </section>
     <section className="login-panel">
@@ -118,10 +122,10 @@ function LoginScreen({ onLogin }: { onLogin: (email: string, password: string) =
         </form>
         <div className="demo-divider"><span />DEMO ACCESS<span /></div>
         <div className="demo-buttons">
-          <button type="button" className="demo-button" onClick={() => fillDemo('customer')}><span className="demo-avatar avatar-customer">AM</span><span><strong>Customer demo</strong><small>Submit and track claims</small></span><ArrowRight size={16} /></button>
-          <button type="button" className="demo-button" onClick={() => fillDemo('admin')}><span className="demo-avatar avatar-admin">ML</span><span><strong>Admin demo</strong><small>Review and process claims</small></span><ArrowRight size={16} /></button>
+          <button type="button" className="demo-button" onClick={() => void enterDemo('customer')} disabled={busy}><span className="demo-avatar avatar-customer">AM</span><span><strong>Enter customer demo</strong><small>Load sample motor claims and open Lens</small></span><ArrowRight size={16} /></button>
+          <button type="button" className="demo-button" onClick={() => void enterDemo('admin')} disabled={busy}><span className="demo-avatar avatar-admin">ML</span><span><strong>Enter admin demo</strong><small>Run the pre-settlement review gate</small></span><ArrowRight size={16} /></button>
         </div>
-        <p className="login-footnote">Demo environment · Use the sample accounts above</p>
+        <p className="login-footnote">One click to enter the seeded demo · No real policy data required</p>
       </div>
     </section>
   </main>;
