@@ -281,7 +281,9 @@ export default function SettlementAuditLauncher({ initialClaim, embedded = false
     if (draft.garage_invoice) setInvoice(draft.garage_invoice);
     if (draft.assessed_amount) setAssessed(draft.assessed_amount);
     if (draft.actual_payout) setPayout(draft.actual_payout);
-    setDeductions(draft.deductions.map((item, index) => ({ id: index + 1, ...item })));
+    if (draft.deductions.length) {
+      setDeductions(draft.deductions.map((item, index) => ({ id: index + 1, ...item })));
+    }
     setResult(null);
   };
 
