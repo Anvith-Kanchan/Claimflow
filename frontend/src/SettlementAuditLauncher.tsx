@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import {
   AlertCircle, ArrowRight, CheckCircle2, ClipboardCopy, FileSearch,
@@ -151,10 +151,13 @@ export default function SettlementAuditLauncher({ initialClaim, embedded = false
   const [auditHistoryError, setAuditHistoryError] = useState('');
   const [savingAudit, setSavingAudit] = useState(false);
   const [deletingAuditId, setDeletingAuditId] = useState<number | null>(null);
+  const activeAuditRequest = useRef(0);
   const listedClaim = useMemo(() => claims.find(claim => String(claim.id) === claimId), [claims, claimId]);
   const selectedClaim = initialClaim ?? listedClaim;
 
   const invalidateReview = () => {
+    activeAuditRequest.current += 1;
+    setBusy(false);
     setResult(null);
     onDraftChange?.();
   };
@@ -228,18 +231,21 @@ export default function SettlementAuditLauncher({ initialClaim, embedded = false
       setError('Select one of your claims before running the review.');
       return;
     }
+    const requestId = ++activeAuditRequest.current;
     onDraftChange?.();
     setBusy(true);
     setError('');
     setResult(null);
     try {
       const response = await api.auditSettlement(selectedClaim.id, payload);
+      if (requestId !== activeAuditRequest.current) return;
       setResult(response.item);
       onReviewComplete?.(payload, response.item);
     } catch (err) {
+      if (requestId !== activeAuditRequest.current) return;
       setError(err instanceof ApiError ? err.message : err instanceof Error ? err.message : 'Unable to run the settlement review.');
     } finally {
-      setBusy(false);
+      if (requestId === activeAuditRequest.current) setBusy(false);
     }
   };
 
@@ -339,7 +345,7 @@ export default function SettlementAuditLauncher({ initialClaim, embedded = false
     setIdv(motor?.ctl?.idv === undefined ? '' : String(motor.ctl.idv));
     setRepairRetrievalCost(motor?.ctl?.repair_retrieval_cost_before_tax === undefined ? '' : String(motor.ctl.repair_retrieval_cost_before_tax));
     setReturnToInvoiceAddon(Boolean(motor?.return_to_invoice_addon));
-    onDraftChange?.();
+    invalidateReview();
     setResult(record.result);
     setCopied(false);
   };
