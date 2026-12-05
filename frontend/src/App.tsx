@@ -20,7 +20,10 @@ const statusLabels: Record<ClaimStatus, string> = {
 };
 
 function formatDate(value: string) {
-  const dateOnly = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(value);
+  const dateOnlyParts = value.split('-').map(Number);
+  const isDateOnly = value.length === 10 && dateOnlyParts.length === 3
+    && Number.isInteger(dateOnlyParts[0]) && Number.isInteger(dateOnlyParts[1]) && Number.isInteger(dateOnlyParts[2])
+    && value[4] === '-' && value[7] === '-';
   const parsed = isDateOnly
     ? new Date(dateOnlyParts[0], dateOnlyParts[1] - 1, dateOnlyParts[2])
     : new Date(value);
