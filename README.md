@@ -112,6 +112,17 @@ npm run dev
 
 Open `http://localhost:5173`. Vite proxies `/api` requests to the local Flask API.
 
+### Optional AI document extraction
+
+To enable the document reader, add an OpenAI API key to `backend/.env`:
+
+```dotenv
+OPENAI_API_KEY=your-backend-only-api-key
+OPENAI_MODEL=gpt-5.5
+```
+
+Restart the Flask API after changing the environment file. Keep the key on the backend; never put it in Vite / frontend environment variables. The reader accepts selectable-text PDFs up to 4 MB (10 pages) or pasted insurer email/SMS text. Scanned-image OCR is not included. The source is sent to the configured AI provider for extraction, but ClaimFlow does not save the uploaded source. Redact unnecessary personal details first. Each extracted figure is a proposal, not evidence of correctness: quoted source snippets are checked against the supplied text and the user must confirm the draft before running the arithmetic engine. Manual entry and fictional demo scenarios work without an API key.
+
 ### Demo accounts
 
 | Role | Email | Password |
@@ -134,6 +145,10 @@ docker compose up --build
 Open `http://localhost:8080`. Compose starts PostgreSQL, runs a one-shot `seed` service, then starts the API and Nginx frontend. Seeding is separate from API startup so scaling API containers does not run the demo seed concurrently.
 
 For a production-like deployment, set `APP_ENV=production` and strong, distinct values (at least 32 characters) for `SECRET_KEY`, `JWT_SECRET_KEY` and `POSTGRES_PASSWORD` in a root `.env` file. The API refuses to start in production mode if either signing secret is missing, weak or identical. Never reuse the local Compose defaults in a public deployment.
+
+## Grievance preparation
+
+The escalation pack prepares a clarification for the insurer's Grievance Redressal Officer (GRO), links to IRDAI Bima Bharosa, and summarises the Insurance Ombudsman prerequisites. The current user journey is preparation only: ClaimFlow does not file a complaint, decide legal eligibility or replace checking the latest official process. Review the official sources linked inside the pack before submitting.
 
 ## Run tests
 
