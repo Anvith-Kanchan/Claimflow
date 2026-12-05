@@ -117,3 +117,37 @@ def test_extraction_endpoint_requires_configured_api_key(client, customer_header
 
     assert response.status_code == 503
     assert response.json["error"]["code"] == "extraction_not_configured"
+
+
+
+def test_extraction_evidence_must_contain_the_extracted_amount():
+    source_pages = [{"page": 1, "text": "Invoice total: ₹42,500.00"}]
+    parsed = {
+        "document_type": "garage_invoice",
+        "fields": {
+            "garage_invoice": {
+                "value": "99999.00",
+                "page": 1,
+                "evidence": "Invoice total: ₹42,500.00",
+            },
+            "assessed_amount": {"value": None, "page": None, "evidence": ""},
+            "actual_payout": {"value": None, "page": None, "evidence": ""},
+        },
+        "deductions": [],
+        "warnings": [],
+    }
+
+    draft = build_extraction_draft(parsed, source_pages, "invoice.pdf")
+
+    assert draft["fields"]["garage_invoice"]["value"] == "99999.00"
+    assert draft["fields"]["garage_invoice"]["evidence_verified"] is False
+    assert draft["fields"]["garage_invoice"]["evidence"] == ""
+
+
+def test_extraction_schema_requires_all_fields_and_rejects_extra_properties():
+    from app.document_extraction import EXTRACTION_SCHEMA
+
+    fields = EXTRACTION_SCHEMA["properties"]["fields"]
+    assert set(fields["required"]) == {"garage_invoice", "assessed_amount", "actual_payout"}
+    assert fields["additionalProperties"] is False
+    assert EXTRACTION_SCHEMA["additionalProperties"] is False
