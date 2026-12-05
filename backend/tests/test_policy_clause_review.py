@@ -96,7 +96,8 @@ def test_policy_clause_endpoint_works_without_an_openai_api_key_and_does_not_sav
 
     app.config["OPENAI_API_KEY"] = None
     claim_id = create_claim(client, customer_headers)
-    history_before = ClaimHistory.query.count()
+    with app.app_context():
+        history_before = ClaimHistory.query.count()
     response = client.post(
         f"/api/claims/{claim_id}/policy-clause-review",
         json={
@@ -113,8 +114,9 @@ def test_policy_clause_endpoint_works_without_an_openai_api_key_and_does_not_sav
     assert response.status_code == 200
     assert response.json["item"]["source_is_not_saved"] is True
     assert response.json["item"]["deductions"][0]["status"] == "candidate_passages_found"
-    assert SettlementAuditRecord.query.count() == 0
-    assert ClaimHistory.query.count() == history_before
+    with app.app_context():
+        assert SettlementAuditRecord.query.count() == 0
+        assert ClaimHistory.query.count() == history_before
 
 
 def test_policy_clause_endpoint_enforces_claim_ownership(client, customer_headers, other_headers):
