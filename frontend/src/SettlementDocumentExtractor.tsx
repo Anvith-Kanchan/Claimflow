@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, FileSearch, FileUp, Sparkles } from 'lucide-react';
 import { api, ApiError } from './api';
 import type { SettlementExtractionDraft } from './types';
@@ -129,6 +129,7 @@ export default function SettlementDocumentExtractor({ claimId, onApply }: {
   const [sourceName, setSourceName] = useState('Pasted settlement email / SMS');
   const [samplePacketId, setSamplePacketId] = useState<SamplePacketId>('gap');
   const [file, setFile] = useState<File | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -190,7 +191,7 @@ export default function SettlementDocumentExtractor({ claimId, onApply }: {
       <div><strong>AI document reader</strong><span>Extract a draft from a garage invoice or insurer settlement message.</span></div>
     </div>
     <div className="extraction-sample-packet">
-      <div><strong>Try a fictional sample packet</strong><span>Each packet combines a garage bill, survey report, policy schedule extract and settlement advice.</span></div>
+      <div><strong>Try a fictional sample packet</strong><span>Each packet combines a garage bill, survey report, policy schedule extract and settlement advice. Add-ons remain off until you confirm the policy schedule below.</span></div>
       <div className="extraction-sample-packet-controls">
         <select aria-label="Sample motor claim packet" value={samplePacketId} onChange={event => setSamplePacketId(event.target.value as SamplePacketId)}>
           <option value="zero-dep">Zero-Dep depreciation dispute</option>
@@ -202,6 +203,7 @@ export default function SettlementDocumentExtractor({ claimId, onApply }: {
           setSourceText(packet.text);
           setSourceName(packet.title + ' — fictional sample packet');
           setFile(null);
+          if (fileInputRef.current) fileInputRef.current.value = '';
           setDraft(null);
           setApplied(false);
           setConsent(false);
@@ -210,11 +212,11 @@ export default function SettlementDocumentExtractor({ claimId, onApply }: {
       </div>
     </div>
     <label className="audit-label">Upload a PDF or image (PNG / JPG / WebP)
-      <input type="file" accept="application/pdf,.pdf,image/png,.png,image/jpeg,.jpg,.jpeg,image/webp,.webp" onChange={event => { setFile(event.target.files?.[0] || null); setDraft(null); setApplied(false); setConsent(false); setSourceName(event.target.files?.[0]?.name || 'Uploaded settlement document'); }} />
+      <input ref={fileInputRef} type="file" accept="application/pdf,.pdf,image/png,.png,image/jpeg,.jpg,.jpeg,image/webp,.webp" onChange={event => { const nextFile = event.target.files?.[0] || null; setFile(nextFile); setSourceText(''); setDraft(null); setApplied(false); setConsent(false); setSourceName(nextFile?.name || 'Uploaded settlement document'); }} />
     </label>
     <div className="extraction-or">OR PASTE EMAIL / SMS TEXT</div>
     <label className="audit-label">Settlement text
-      <textarea rows={3} maxLength={30000} value={sourceText} onChange={event => { setSourceText(event.target.value); setFile(null); setDraft(null); setApplied(false); setConsent(false); setSourceName('Pasted insurer message'); }} placeholder="Paste the insurer's settlement email, SMS or statement text…" />
+      <textarea rows={3} maxLength={30000} value={sourceText} onChange={event => { setSourceText(event.target.value); setFile(null); if (fileInputRef.current) fileInputRef.current.value = ''; setDraft(null); setApplied(false); setConsent(false); setSourceName('Pasted insurer message'); }} placeholder="Paste the insurer's settlement email, SMS or statement text…" />
     </label>
     {file && <p className="extraction-file"><FileUp size={13} />{file.name} · {(file.size / 1024).toFixed(0)} KB</p>}
     {previewUrl && <img className="extraction-image-preview" src={previewUrl} alt="Selected settlement document preview for visual verification" />}
