@@ -22,7 +22,7 @@ def create_app(test_config: dict | None = None) -> Flask:
                 ("SECRET_KEY", secret_key),
                 ("JWT_SECRET_KEY", jwt_secret_key),
             )
-            if not value or len(value) < 32 or value.startswith("replace-with-")
+            if not value or len(value) < 32 or value.startswith(("replace-with-", "local-"))
         ]
         if secret_key and jwt_secret_key and secret_key == jwt_secret_key:
             invalid.append("JWT_SECRET_KEY (must differ from SECRET_KEY)")
