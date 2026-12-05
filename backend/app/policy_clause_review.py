@@ -58,9 +58,12 @@ STOP_WORDS = {
     "your", "when", "where", "which",
 }
 TOKEN_RE = re.compile(r"[a-z][a-z0-9/-]{2,}", re.IGNORECASE)
-HEADING_RE = re.compile(
-    r"^(?:section|clause|part|chapter|schedule|condition|exclusion|"
-    r"deductible|depreciation|endorsement|add[- ]?on)\b",
+SECTION_HEADING_RE = re.compile(
+    r"^(?:section|clause|part|chapter|schedule|condition|exclusion)\b",
+    re.IGNORECASE,
+)
+CATEGORY_HEADING_RE = re.compile(
+    r"^(?:deductible|depreciation|endorsement|add[- ]?on)\b",
     re.IGNORECASE,
 )
 
@@ -72,11 +75,11 @@ class PolicyClauseReviewError(ValueError):
 def _is_heading(line: str) -> bool:
     if len(line) > 150:
         return False
-    return bool(
-        (HEADING_RE.match(line) and len(line.split()) <= 6)
-        or (len(line) >= 4 and line.upper() == line and any(ch.isalpha() for ch in line))
-        or (line.endswith(":") and len(line) <= 100)
-    )
+    all_caps = len(line) >= 4 and line.upper() == line and any(ch.isalpha() for ch in line)
+    labelled_heading = bool(SECTION_HEADING_RE.match(line)) and len(line.split()) <= 12
+    category_heading = bool(CATEGORY_HEADING_RE.match(line)) and len(line.split()) <= 3
+    short_colon_heading = line.endswith(":") and len(line) <= 100
+    return all_caps or labelled_heading or category_heading or short_colon_heading
 
 
 def _split_long_text(text: str, limit: int = MAX_EXCERPT_CHARS) -> list[str]:
