@@ -493,7 +493,8 @@ def extract_claim_settlement(claim_id: int):
             source_pages,
             source_name,
             api_key=api_key,
-            model=current_app.config.get("OPENAI_MODEL", "gpt-5.5"),
+            model=current_app.config.get("OPENAI_MODEL", "gpt-5.6"),
+            source_image=source_image,
         )
     except DocumentExtractionError as exc:
         return error_response("extraction_error", str(exc), 422)
