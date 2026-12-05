@@ -6,7 +6,7 @@ import {
   LayoutDashboard, LogOut, Menu, Plus, Search, ShieldCheck, Sparkles, X,
 } from 'lucide-react';
 import { ApiError, api, getToken, saveToken } from './api';
-import type { Claim, ClaimHistoryEvent, ClaimStatus, PaginatedClaims, Policy, User } from './types';
+import type { Claim, ClaimHistoryEvent, ClaimStatus, PaginatedClaims, Policy, User, SettlementAuditInput, SettlementAuditResult } from './types';
 import SettlementAuditLauncher from './SettlementAuditLauncher';
 
 const currency = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
@@ -222,16 +222,39 @@ function ClaimDetail({ claim, user, history, onClose, onStatusUpdated }: {
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
   const [showReject, setShowReject] = useState(false);
+  const [preSettlementReview, setPreSettlementReview] = useState<{
+    input: SettlementAuditInput;
+    result: SettlementAuditResult;
+  } | null>(null);
+  const [reviewAcknowledged, setReviewAcknowledged] = useState(false);
+  const [reviewOverrideNote, setReviewOverrideNote] = useState('');
   const isAdmin = user.role === 'admin';
+  const reviewFlags = preSettlementReview?.result.flags.filter(flag => flag.severity === 'review' || flag.severity === 'warning') || [];
+  const reviewNeedsAcknowledgement = reviewFlags.length > 0;
+  const canMarkSettled = Boolean(preSettlementReview) && (
+    !reviewNeedsAcknowledgement || (reviewAcknowledged && reviewOverrideNote.trim().length >= 20)
+  );
 
   const updateStatus = async (nextStatus: ClaimStatus) => {
     setBusy(true);
     setError('');
     try {
-      const response = await api.updateStatus(claim.id, nextStatus, note);
+      const statusNote = nextStatus === 'settled' ? reviewOverrideNote.trim() || note : note;
+      const response = await api.updateStatus(
+        claim.id,
+        nextStatus,
+        statusNote,
+        nextStatus === 'settled' && preSettlementReview ? {
+          settlement_review: preSettlementReview.input,
+          settlement_review_acknowledged: reviewAcknowledged,
+        } : {},
+      );
       onStatusUpdated(response.item);
       setNote('');
       setShowReject(false);
+      setPreSettlementReview(null);
+      setReviewAcknowledged(false);
+      setReviewOverrideNote('');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to update claim.');
     } finally {
@@ -245,14 +268,42 @@ function ClaimDetail({ claim, user, history, onClose, onStatusUpdated }: {
       <div className="detail-heading"><div><div className="detail-id">{claim.claim_number}</div><h2 id="detail-title">{currency.format(claim.claim_amount)}</h2><div className="detail-subtitle">Policy {claim.policy_number} · {claim.policy_type}</div></div><StatusBadge status={claim.status} /></div>
       {claim.customer && <div className="detail-customer"><span className="detail-customer-avatar">{claim.customer.name.split(' ').map(part => part[0]).slice(0, 2).join('')}</span><div><strong>{claim.customer.name}</strong><small>{claim.customer.email}</small></div></div>}
       <div className="detail-section"><div className="section-title">Incident information</div><div className="detail-grid"><div><span>Incident date</span><strong>{formatDate(claim.incident_date)}</strong></div><div><span>Submitted</span><strong>{formatDate(claim.created_at)}</strong></div></div><p className="incident-description">{claim.description}</p></div>
-      <div className="detail-section settlement-lens-section"><div className="section-title">Settlement transparency</div><p className="incident-description">Compare the final garage bill, assessment, deductions and insurer payout for this claim.</p><SettlementAuditLauncher initialClaim={claim} embedded /></div>
+      <div className="detail-section settlement-lens-section">
+        <div className="section-title">Settlement transparency</div>
+        <p className="incident-description">Compare the final garage bill, assessment, deductions and insurer payout for this claim.</p>
+        <SettlementAuditLauncher
+          initialClaim={claim}
+          embedded
+          onReviewComplete={isAdmin && claim.status === 'approved' ? (input, result) => {
+            setPreSettlementReview({ input, result });
+            setReviewAcknowledged(false);
+            setReviewOverrideNote('');
+          } : undefined}
+        />
+      </div>
       <div className="detail-section"><div className="section-title">Activity history <span>{history.length} events</span></div>
         <div className="timeline">{history.map((event, index) => <div className="timeline-item" key={event.id}><div className={`timeline-marker ${index === history.length - 1 ? 'timeline-current' : ''}`}><Check size={12} /></div><div className="timeline-content"><div className="timeline-title">{statusLabels[event.to_status]}</div><div className="timeline-meta">{event.actor} · {formatDate(event.created_at)}</div>{event.note && <p>{event.note}</p>}</div></div>)}</div>
       </div>
       {isAdmin && claim.status !== 'rejected' && claim.status !== 'settled' && <div className="admin-actions"><div className="section-title">Review actions</div>
         {claim.status === 'submitted' && <button className="button button-primary button-full" disabled={busy} onClick={() => updateStatus('under_review')}>Start review <ArrowRight size={16} /></button>}
         {claim.status === 'under_review' && <><button className="button button-primary button-full" disabled={busy} onClick={() => updateStatus('approved')}>Approve claim <CheckCircle2 size={16} /></button>{!showReject ? <button className="button button-danger button-full" disabled={busy} onClick={() => setShowReject(true)}>Reject claim</button> : <div className="reject-box"><label>Rejection reason<textarea rows={3} minLength={10} value={note} onChange={e => setNote(e.target.value)} placeholder="Explain why this claim is being rejected…" /></label><div className="reject-actions"><button className="button button-secondary" onClick={() => { setShowReject(false); setNote(''); }}>Cancel</button><button className="button button-danger" disabled={busy || note.trim().length < 10} onClick={() => updateStatus('rejected')}>Confirm rejection</button></div></div>}</>}
-        {claim.status === 'approved' && <button className="button button-primary button-full" disabled={busy} onClick={() => updateStatus('settled')}>Mark as settled <CheckCircle2 size={16} /></button>}
+        {claim.status === 'approved' && <div className="pre-settlement-gate">
+          <div className="section-title">Pre-settlement guardrail</div>
+          {!preSettlementReview ? <p>Run Settlement Lens above. ClaimFlow rechecks the figures before this claim can be marked as settled.</p> : <>
+            <div className={reviewNeedsAcknowledgement ? 'pre-settlement-result pre-settlement-review' : 'pre-settlement-result'}>
+              <strong>{reviewNeedsAcknowledgement ? `${reviewFlags.length} item(s) need acknowledgement` : 'No review / warning flags from the entered figures'}</strong>
+              <span>{preSettlementReview.result.flags.map(flag => flag.title).join(' · ')}</span>
+            </div>
+            {reviewNeedsAcknowledgement && <>
+              <label className="pre-settlement-ack"><input type="checkbox" checked={reviewAcknowledged} onChange={event => setReviewAcknowledged(event.target.checked)} /><span>I reviewed these findings and am explicitly acknowledging the unresolved items before proceeding.</span></label>
+              <label className="audit-label">Reason for overriding the review flags (minimum 20 characters)
+                <textarea rows={3} maxLength={500} value={reviewOverrideNote} onChange={event => setReviewOverrideNote(event.target.value)} placeholder="Record why the claim can be settled despite the flagged items, or what supporting evidence was checked…" />
+              </label>
+            </>}
+          </>}
+          <button className="button button-primary button-full" disabled={busy || !canMarkSettled} onClick={() => updateStatus('settled')}>Mark as settled <CheckCircle2 size={16} /></button>
+          <small>The API reruns the deterministic checks and records an override reason in claim history when findings need acknowledgement.</small>
+        </div>}
         {error && <div className="form-error"><X size={15} />{error}</div>}
       </div>}
       <div className="drawer-footer"><ShieldCheck size={15} /> Claim updates are recorded in the activity history.</div>
