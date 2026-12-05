@@ -76,7 +76,7 @@ source .venv/bin/activate
 .venv\Scripts\Activate.ps1
 ```
 
-Optionally copy `backend/.env.example` to `backend/.env` and replace the secrets. The defaults allow a local walkthrough but are not production secrets.
+Before entering `backend`, optionally copy `backend/.env.example` to `backend/.env` and replace both secrets. The local defaults are for a walkthrough only.
 
 Install dependencies and initialise demo data:
 
@@ -100,7 +100,7 @@ Open a second terminal from the repository root:
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
@@ -125,9 +125,9 @@ From the repository root:
 docker compose up --build
 ```
 
-Open `http://localhost:8080`. Compose starts PostgreSQLL, the API and the Nginx frontend. The API seeds the demo accounts when its container starts.
+Open `http://localhost:8080`. Compose starts PostgreSQL, runs a one-shot `seed` service, then starts the API and Nginx frontend. Seeding is separate from API startup so scaling API containers does not run the demo seed concurrently.
 
-For anything beyond a local demo, set strong unique values for `SECRET_KEY`, `jutter_SECRET_KEY` and `POSTGRES_PASSWORD` in a root `.env` file. Never reuse the committed demo defaults in a public deployment.
+For a production-like deployment, set `APP_ENV=production` and strong, distinct values (at least 32 characters) for `SECRET_KEY`, `JWT_SECRET_KEY` and `POSTGRES_PASSWORD` in a root `.env` file. The API refuses to start in production mode if either signing secret is missing, weak or identical. Never reuse the local Compose defaults in a public deployment.
 
 ## Run tests
 
@@ -179,7 +179,7 @@ The API owns the transition rules. A customer cannot approve their own claim. A 
 | `POST` | `/api/claims` | Customer | Submit a claim |
 | `GET` | `/api/claims` | Authenticated | List visible claims; supports filters and pagination |
 | `GET` | `/api/claims/{id}` | Owner/Admin | Get claim details |
-| `GET` | `/api/claims/{id}/history` | Owner/Admin | Get the activity trail |
+| `GET` | `/api/claims/{id}/history` | Owner/Admin | Get the activity trail |\n| `POST` | `/api/claims/{id}/settlement-audit` | Owner/Admin | Reconcile settlement figures and surface evidence questions |
 | `PATCH` | `/api/claims/{id}/status` | Admin | Apply an allowed status transition |
 
 Full request and response details are in [`docs/api.md`](docs/api.md).
@@ -198,7 +198,7 @@ This is a portfolio MVP, not a production insurance platform. Deliberate next st
 
 - Add database migrations with Flask-Migrate/Alembic.
 - Move browser authentication to secure HttpOnly/SameSite cookies or a backend-for-frontend, then add refresh-token rotation, token revocation and rate limiting.
-- Add concurrency-safe transition updates and optimistic locking.
+- Continue hardening concurrent workflows and add transaction-level concurrency tests.
 - Add secure document upload with file type checks, size limits and malware scanning.
 - Add structured logs, correlation IDs, metrics and audit retention policies.
 - Add stronger field-level permissions, privacy controls and automated security tests.
