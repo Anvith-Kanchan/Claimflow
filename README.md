@@ -210,7 +210,7 @@ The API owns the transition rules. A customer cannot approve their own claim. A 
 | `GET` | `/api/claims/{id}` | Owner/Admin | Get claim details |
 | `GET` | `/api/claims/{id}/history` | Owner/Admin | Get the activity trail |
 | `POST` | `/api/claims/{id}/settlement-audit` | Owner/Admin | Reconcile settlement figures and surface evidence questions |
-| `POST` | `/api/claims/{id}/settlement-extraction` | Owner/Admin | Extract a user-confirmed draft from PDF / pasted text (AI key required) |
+| `POST` | `/api/claims/{id}/settlement-extraction` | Owner/Admin | Extract a candidate draft from PDF / image / pasted text (AI key required) |
 | `POST` / `GET` / `DELETE` | `/api/claims/{id}/settlement-audits` | Owner/Admin | Explicitly save, list or delete audit snapshots |
 | `PATCH` | `/api/claims/{id}/status` | Admin | Apply an allowed status transition |
 
