@@ -132,6 +132,8 @@ Restart the Flask API after changing the environment file. Keep the key on the b
 
 Sample policy: `POL-2026-001` with a ₹5,00,000 coverage limit.
 
+The demo seeds three fictional claims. `CLM-DEMO-1003` is already approved so the admin can open it and demonstrate the pre-settlement guardrail without first changing statuses. All seeded values are fictional.
+
 The seed command is idempotent: it creates missing demo records without resetting existing data.
 
 ## Run with Docker Compose
