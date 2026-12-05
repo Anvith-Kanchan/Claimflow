@@ -2,13 +2,13 @@
 
 **An evidence-first motor-claim settlement transparency tool built with React, TypeScript and Flask.**
 
-ClaimFlow is evolving from a basic claim tracker into **ClaimFlow Lens**. It helps a policyholder compare a garage invoice, surveyor assessment, itemised deductions and actual insurer payout, then surfaces arithmetic gaps and missing explanations to verify against the policy wording. The original claim workflow remains so every review is attached to an authenticated demo claim.
+**ClaimFlow Lens** is an evidence-first motor-claim settlement review for policyholders. It compares the garage invoice, surveyor assessment, itemised deductions and actual insurer payout, then surfaces arithmetic gaps and missing explanations to verify against the policy wording. The surrounding claim workflow keeps every review attached to an authenticated claim.
 
 > **Portfolio/demo project.** ClaimFlow is fictional and is not affiliated with ACKO or any insurer. Do not enter real personal, policy or financial information. The seeded accounts and passwords are public demo credentials, not production credentials.
 
 ## ClaimFlow Lens: make every rupee explainable
 
-ClaimFlow Lens is the hero workflow: upload a garage invoice / settlement PDF or image, or paste an insurer email, inspect AI-extracted source quotes, confirm the draft and run deterministic settlement checks. Three fictional one-click motor scenarios are available for demos. Results include a rupee flow, policy-dependent review flags, a neutral insurer clarification, an escalation pack and an optional saved snapshot.
+ClaimFlow Lens is the hero workflow: upload a garage invoice / settlement PDF or image, or paste an insurer email, inspect AI-extracted source quotes, confirm the draft and run deterministic settlement checks. Three fictional one-click sample cases are available for demos and immediately run the deterministic audit without typing. Results include a rupee flow, policy-dependent review flags, a neutral insurer clarification, an escalation pack and an optional saved snapshot.
 
 **Important limits:** extraction reads selectable-text PDFs plus PNG/JPG/WebP images; scanned-image PDFs must be uploaded as page images. Image quotes cannot be locally matched to a text layer, so the user must visually verify every value. Policy-clause verification is not included. AI values remain drafts and are applied only after human confirmation. Saved audit snapshots are opt-in and store figures / outputs—not original PDFs or pasted source text. The optional 50% / 30% / nil part-depreciation schedule and 75% IDV TL/CTL check are enabled only after the user confirms that their specific policy wording uses those rules. RTI wording varies; ClaimFlow does not calculate an entitlement or decide coverage. A flag means “verify and ask for evidence”, not “the insurer is wrong”. See [`docs/industry-problem.md`](docs/industry-problem.md) for the public evidence behind the pivot and its roadmap.
 ## What it includes
