@@ -18,6 +18,10 @@ ALLOWED_DEDUCTIONS = {
     "voluntary_deductible",
     "consumables",
     "betterment",
+    "salvage",
+    "gst_tax_adjustment",
+    "idv_pro_rata",
+    "labour_painting_rate_cap",
     "other",
 }
 ALLOWED_ADDONS = {"zero_depreciation", "consumables_cover", "engine_protect"}
@@ -27,6 +31,10 @@ DEDUCTION_LABELS = {
     "voluntary_deductible": "Voluntary deductible",
     "consumables": "Consumables",
     "betterment": "Betterment",
+    "salvage": "Salvage value",
+    "gst_tax_adjustment": "GST / tax adjustment",
+    "idv_pro_rata": "IDV / pro-rata adjustment",
+    "labour_painting_rate_cap": "Labour / painting rate cap",
     "other": "Other deduction",
 }
 
@@ -54,7 +62,9 @@ def _flag(code: str, severity: str, title: str, detail: str) -> dict[str, str]:
     return {"code": code, "severity": severity, "title": title, "detail": detail}
 
 
-def build_settlement_audit(payload: dict[str, Any]) -> dict[str, Any]:
+def build_settlement_audit(
+    payload: dict[str, Any], *, claim_context: dict[str, Any] | None = None
+) -> dict[str, Any]:
     """Return an evidence-oriented arithmetic and consistency review."""
     if not isinstance(payload, dict):
         raise SettlementAuditError("A JSON object is required.")
@@ -89,9 +99,6 @@ def build_settlement_audit(payload: dict[str, Any]) -> dict[str, Any]:
             "policy_clause": clause,
         })
 
-    if deduction_total > assessed:
-        raise SettlementAuditError("Itemised deductions cannot exceed the surveyor-assessed amount.")
-
     raw_addons = payload.get("policy_add_ons", [])
     if not isinstance(raw_addons, list) or any(not isinstance(item, str) for item in raw_addons):
         raise SettlementAuditError("policy_add_ons must be a list of supported add-on names.")
@@ -101,12 +108,48 @@ def build_settlement_audit(payload: dict[str, Any]) -> dict[str, Any]:
 
     assessment_gap = invoice - assessed
     settlement_gap = assessed - payout
-    reconciled_payout = assessed - deduction_total
+    raw_calculated_payout = assessed - deduction_total
+    reconciled_payout = max(raw_calculated_payout, Decimal("0.00"))
+    excess_deductions = max(deduction_total - assessed, Decimal("0.00"))
     unexplained = settlement_gap - deduction_total
     potential_customer_share = invoice - payout
 
     flags: list[dict[str, str]] = []
     questions: list[str] = []
+
+    if excess_deductions > CENT:
+        flags.append(_flag(
+            "deductions_exceed_assessment", "warning", "Deductions exceed the assessed amount",
+            f"Entered deductions total ₹{_money(deduction_total)}, which is ₹{_money(excess_deductions)} more than the assessed amount of ₹{_money(assessed)}. The payable amount cannot be negative; ask the insurer to confirm whether any line is duplicated, misclassified or not actually deducted.",
+        ))
+        questions.append(
+            f"Your itemised deductions total ₹{_money(deduction_total)}, exceeding the assessment by ₹{_money(excess_deductions)}. Please provide the calculation for each line and confirm whether any item is duplicated or treated separately from the assessed loss."
+        )
+
+    context = claim_context or {}
+    if context.get("claim_amount") is not None:
+        original_claim_amount = Decimal(str(context["claim_amount"])).quantize(CENT)
+        claim_invoice_difference = invoice - original_claim_amount
+        if abs(claim_invoice_difference) > CENT:
+            direction = "higher" if claim_invoice_difference > 0 else "lower"
+            flags.append(_flag(
+                "invoice_differs_from_claim_amount", "info", "Invoice differs from the original claim amount",
+                f"The garage invoice is ₹{_money(abs(claim_invoice_difference))} {direction} than the amount originally recorded on the claim. The submitted claim amount may have been an estimate; confirm that the final invoice and claim records are aligned.",
+            ))
+            questions.append(
+                "The final garage invoice differs from the amount originally recorded when the claim was submitted. Please confirm whether the original amount was an estimate and provide the final assessed repair scope."
+            )
+
+    if context.get("coverage_amount") is not None:
+        policy_limit = Decimal(str(context["coverage_amount"])).quantize(CENT)
+        if invoice > policy_limit:
+            flags.append(_flag(
+                "invoice_above_recorded_policy_limit", "review", "Invoice exceeds the recorded policy amount",
+                f"The garage invoice of ₹{_money(invoice)} is above the policy amount recorded in ClaimFlow (₹{_money(policy_limit)}). Confirm whether this field represents the applicable IDV/limit for this loss and how the policy wording applies; this comparison alone does not determine coverage.",
+            ))
+            questions.append(
+                "The garage invoice exceeds the policy amount recorded in ClaimFlow. Please confirm the relevant sum insured/IDV, any applicable limit for this type of loss and the policy clause used in the assessment."
+            )
 
     if assessment_gap > CENT:
         flags.append(_flag(
@@ -144,6 +187,16 @@ def build_settlement_audit(payload: dict[str, Any]) -> dict[str, Any]:
             f"Please explain the basis and calculation for these deduction lines: {labels}."
         )
 
+    if payout == 0:
+        flags.append(_flag(
+            "zero_payout_review", "warning", "No insurer payout is recorded",
+            "A zero payout may represent a full repudiation, a nil settlement after deductions, or another adjustment. Do not assume which applies: request the insurer's written decision and calculation.",
+        ))
+        questions.extend([
+            "Please confirm whether the claim was fully repudiated or accepted with a nil payout after deductions. If it was repudiated, provide the formal written repudiation letter identifying the specific policy exclusion or condition relied upon.",
+            "Please provide a copy of the surveyor/loss assessor report, the item-wise assessment and the calculation supporting the nil payout.",
+        ])
+
     if unexplained > CENT:
         flags.append(_flag(
             "unreconciled_payout", "warning", "Payout is not fully reconciled",
@@ -152,7 +205,7 @@ def build_settlement_audit(payload: dict[str, Any]) -> dict[str, Any]:
         questions.append(
             f"The assessed amount less the deductions listed totals ₹{_money(reconciled_payout)}, while the actual payout entered is ₹{_money(payout)}. Please reconcile the remaining ₹{_money(unexplained)} and identify any additional deduction or adjustment."
         )
-    elif unexplained < -CENT:
+    elif unexplained < -CENT and excess_deductions <= CENT:
         flags.append(_flag(
             "deductions_exceed_payout_gap", "warning", "Listed deductions exceed the payout gap",
             f"Listed deductions exceed the difference between assessment and payout by ₹{_money(abs(unexplained))}. Check for duplicate or incorrectly entered deduction lines.",
@@ -172,6 +225,28 @@ def build_settlement_audit(payload: dict[str, Any]) -> dict[str, Any]:
         questions.append(
             "Our policy schedule indicates a Zero Depreciation add-on. Please explain the depreciation deduction, including the affected parts, rate, calculation and the specific policy/add-on clause or exception relied upon."
         )
+
+    if "engine_protect" in addons and assessment_gap > CENT:
+        flags.append(_flag(
+            "engine_protect_assessment_review", "review", "Engine-protection repairs may need an item-wise assessment",
+            "You indicated an Engine Protect add-on and the invoice is higher than the survey assessment. Check whether any engine, gearbox or differential repair lines, including water-ingress/hydrostatic-lock work, were reduced or not admitted. The add-on's covered causes, conditions, limits and exclusions depend on the exact wording.",
+        ))
+        questions.append(
+            "Our policy schedule indicates an Engine Protect add-on. Please confirm whether any engine, gearbox or differential repair lines (including water-ingress or hydrostatic-lock damage) were reduced or excluded from the assessment, and provide the item-wise reasons and exact add-on clause or condition relied upon."
+        )
+
+    for kind, question in {
+        "salvage": "A salvage amount was entered as a deduction. For a partial-loss retail motor claim, please explain the basis and confirm how collection/disposal of salvage was handled under the applicable IRDAI master circular and policy terms.",
+        "gst_tax_adjustment": "Please provide the GST/tax calculation, separating parts and labour where relevant, and identify the tax treatment and policy basis used for this adjustment.",
+        "idv_pro_rata": "Please provide the formula and exact policy clause for this IDV/pro-rata adjustment, and clarify whether it is an IDV limit or a different proportional calculation.",
+        "labour_painting_rate_cap": "Please show the labour and painting rates on the garage invoice, the rates admitted in the assessment, the rate cap or schedule applied, and the policy/network basis for the difference.",
+    }.items():
+        if any(item["type"] == kind and item["amount"] != "0.00" for item in deductions):
+            flags.append(_flag(
+                f"{kind}_review", "review", f"{DEDUCTION_LABELS[kind]} needs an item-wise explanation",
+                question,
+            ))
+            questions.append(question)
 
     if "consumables_cover" in addons and any(item["type"] == "consumables" and item["amount"] != "0.00" for item in deductions):
         flags.append(_flag(
@@ -197,6 +272,7 @@ def build_settlement_audit(payload: dict[str, Any]) -> dict[str, Any]:
             "actual_payout": _money(payout),
             "calculated_payout": _money(reconciled_payout),
             "unexplained_difference": _money(unexplained),
+            "excess_deductions": _money(excess_deductions),
             "invoice_less_payout": _money(potential_customer_share),
         },
         "deductions": deductions,
