@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+@import './styles.css';
 import type { FormEvent, ReactNode } from 'react';
 import {
   Activity, ArrowRight, ArrowUpRight, Bell, Check, CheckCircle2,
