@@ -420,7 +420,7 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
       </header>
       <div className="page-content">
         <section className="page-heading">
-          <div className="page-heading-copy"><div className="eyebrow">{isAdmin ? 'Operations desk / Motor own damage' : 'Policyholder desk / Motor own damage'}</div><h1>{activeView === 'overview' ? (isAdmin ? 'Claims desk' : 'Your claim file') : (isAdmin ? 'Claim register' : 'Your claims')}</h1><p>{isAdmin ? 'A working view of incoming claims, decisions and settlement records.' : 'The documents, status and activity linked to your motor claims.'}</p></div>
+          <div className="page-heading-copy"><div className="eyebrow">{isAdmin ? 'Operations desk / Motor own damage' : 'Policyholder desk / Motor own damage'}</div><h1>{activeView === 'overview' ? (isAdmin ? 'Claims desk' : `Good to see you, ${user.name.split(' ')[0]}`) : (isAdmin ? 'Claim register' : 'Your claims')}</h1><p>{isAdmin ? 'A working view of incoming claims, decisions and settlement records.' : 'The documents, status and activity linked to your motor claims.'}</p></div>
           {!isAdmin && <button className="button button-primary" onClick={() => setShowCreate(true)}><Plus size={16} /> Open a claim</button>}
         </section>
         {loadError && <div className="error-banner"><Activity size={17} /><span>{loadError}</span><button onClick={() => void load()}>Retry</button></div>}
