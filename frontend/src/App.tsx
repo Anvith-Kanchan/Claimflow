@@ -120,8 +120,8 @@ function LoginScreen({ onLogin }: { onLogin: (email: string, password: string) =
         </form>
         <div className="demo-divider"><span />Seeded demonstration accounts<span /></div>
         <div className="demo-buttons">
-          <button type="button" className="demo-button" onClick={() => void enterDemo('customer')} disabled={busy}><span className="demo-avatar avatar-customer">AM</span><span><strong>Policyholder workspace</strong><small>Sample claims and settlement records</small></span><ArrowRight size={16} /></button>
-          <button type="button" className="demo-button" onClick={() => void enterDemo('admin')} disabled={busy}><span className="demo-avatar avatar-admin">ML</span><span><strong>Reviewer workspace</strong><small>Claim review and status controls</small></span><ArrowRight size={16} /></button>
+          <button type="button" className="demo-button" onClick={() => void enterDemo('customer')} disabled={busy}><span className="demo-avatar avatar-customer">AM</span><span><strong>Enter customer demo</strong><small>Sample claims and settlement records</small></span><ArrowRight size={16} /></button>
+          <button type="button" className="demo-button" onClick={() => void enterDemo('admin')} disabled={busy}><span className="demo-avatar avatar-admin">ML</span><span><strong>Enter admin demo</strong><small>Claim review and status controls</small></span><ArrowRight size={16} /></button>
         </div>
         <p className="login-footnote">Uses fictional seeded data · No live insurer or payment connection</p>
       </div>
