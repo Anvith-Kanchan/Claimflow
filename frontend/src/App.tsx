@@ -127,8 +127,9 @@ function LoginScreen({ onLogin }: { onLogin: (email: string, password: string) =
       </div>
     </section>
   </main>;
+}
 
-function StatCard({ icon, label, value, hint, tone }: { icon: ReactNode; label: string; value: string; hint: string; tone: string }) {
+function StatCard({ icon, label, value, hint, tone }: { icon: ReactNode; label: string; value: string; hint: string; tone: string }) {({ icon, label, value, hint, tone }: { icon: ReactNode; label: string; value: string; hint: string; tone: string }) {
   return <article className="stat-card">
     <div className={`stat-icon ${tone}`}>{icon}</div>
     <div className="stat-label">{label}</div>
