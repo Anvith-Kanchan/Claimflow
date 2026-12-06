@@ -106,7 +106,15 @@ function LoginScreen({ onLogin }: { onLogin: (email: string, password: string) =
         <div className="story-proof"><div className="proof-icon"><Check size={16} /></div><div><strong>Source first. Arithmetic second.</strong><span>Extraction is a draft. The evidence and decision remain yours to verify.</span></div></div>
       </div>
       <div className="story-bottom"><span>Motor own-damage claims</span><span>CF / 001</span></div>
-      <div className="story-engraving" aria-hidden="true"><div className="engraving-sun" /><div className="engraving-road" /><span>DOCUMENT → AMOUNT → DECISION</span></div>
+      <figure className="story-photo">
+        <img
+          src="https://images.pexels.com/photos/8986070/pexels-photo-8986070.jpeg?auto=compress&cs=tinysrgb&h=650&w=940"
+          alt="A mechanic inspecting a white SUV raised on a lift inside an auto repair workshop"
+          fetchPriority="high"
+          decoding="async"
+        />
+        <figcaption><span>Workshop inspection / illustrative</span><a href="https://www.pexels.com/photo/a-mechanic-inspecting-a-vehicle-8986070/" target="_blank" rel="noreferrer">Photo by Artem Podrez / Pexels</a></figcaption>
+      </figure>
     </section>
     <section className="login-panel">
       <div className="login-panel-inner">
@@ -432,7 +440,17 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
             <StatCard icon={<Activity size={18} />} label="Settled value" value={currency.format(stats.settled)} hint="Across settled claims" tone="stat-ink" />
           </section>
           <section className="ledger-note">
-            <div className="ledger-note-mark"><ShieldCheck size={17} /></div><div><strong>Evidence before conclusion</strong><p>Extraction prepares a draft. Source checks, arithmetic and policy wording still need a human review.</p></div><span className="ledger-note-index">CF / 01</span>
+            <figure className="ledger-note-photo">
+              <img
+                src="https://images.pexels.com/photos/8986069/pexels-photo-8986069.jpeg?auto=compress&cs=tinysrgb&h=350"
+                alt="A mechanic checks the underside of a vehicle with a work light"
+                loading="lazy"
+                decoding="async"
+              />
+              <figcaption>Workshop context · not claim evidence</figcaption>
+            </figure>
+            <div className="ledger-note-copy"><div className="ledger-note-mark"><ShieldCheck size={17} /></div><strong>Evidence before conclusion</strong><p>Extraction prepares a draft. Source checks, arithmetic and policy wording still need a human review.</p></div>
+            <span className="ledger-note-index">CF / 01</span>
           </section>
         </>}
         <section className="claims-section">
