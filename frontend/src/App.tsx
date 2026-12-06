@@ -2,9 +2,9 @@ import './styles.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import {
-  Activity, ArrowRight, ArrowUpRight, Bell, Check, CheckCircle2,
-  ChevronDown, CircleHelp, Clock3, FileCheck2, FileText, Filter,
-  LayoutDashboard, LogOut, Menu, Plus, Search, ShieldCheck, Sparkles, X,
+  Activity, ArrowRight, Check, CheckCircle2,
+  ChevronDown, Clock3, FileCheck2, FileText, Filter,
+  LayoutDashboard, LogOut, Menu, Plus, Search, ShieldCheck, X,
 } from 'lucide-react';
 import { ApiError, api, saveToken } from './api';
 import type { Claim, ClaimHistoryEvent, ClaimStatus, PaginatedClaims, Policy, User, SettlementAuditInput, SettlementAuditResult } from './types';
