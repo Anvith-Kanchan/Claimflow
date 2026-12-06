@@ -1,9 +1,10 @@
+import './styles.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import {
-  Activity, ArrowRight, ArrowUpRight, Bell, Check, CheckCircle2,
-  ChevronDown, CircleHelp, Clock3, FileCheck2, FileText, Filter,
-  LayoutDashboard, LogOut, Menu, Plus, Search, ShieldCheck, Sparkles, X,
+  Activity, ArrowRight, Check, CheckCircle2,
+  ChevronDown, Clock3, FileCheck2, FileText, Filter,
+  LayoutDashboard, LogOut, Menu, Plus, Search, ShieldCheck, X,
 } from 'lucide-react';
 import { ApiError, api, saveToken } from './api';
 import type { Claim, ClaimHistoryEvent, ClaimStatus, PaginatedClaims, Policy, User, SettlementAuditInput, SettlementAuditResult } from './types';
@@ -97,35 +98,32 @@ function LoginScreen({ onLogin }: { onLogin: (email: string, password: string) =
 
   return <main className="login-page">
     <section className="login-story">
-      <div className="story-top"><Brand /><span className="story-kicker">MOTOR CLAIM SETTLEMENTS, MADE CLEAR.</span></div>
+      <div className="story-top"><Brand /><span className="story-kicker">Motor claims / Evidence record 01</span></div>
       <div className="story-content">
-        <div className="eyebrow"><Sparkles size={14} /> CLAIMFLOW LENS</div>
-        <h1>Make every<br /><em>rupee explainable.</em></h1>
-        <p>Turn garage bills, survey assessments and insurer payouts into an evidence-first settlement review. AI extracts the draft; deterministic Python checks the numbers.</p>
-        <div className="story-proof">
-          <div className="proof-icon"><Check size={16} /></div>
-          <div><strong>Evidence first. Not verdict first.</strong><span>Verify the source figures, reconcile the rupees and ask better questions.</span></div>
-        </div>
+        <div className="eyebrow"><span className="eyebrow-rule" /> ClaimFlow Lens</div>
+        <h1>A settlement<br /><em>should add up.</em></h1>
+        <p>Bring the garage invoice, surveyor assessment and insurer payment into one review. Trace each amount to its source before drawing a conclusion.</p>
+        <div className="story-proof"><div className="proof-icon"><Check size={16} /></div><div><strong>Source first. Arithmetic second.</strong><span>Extraction is a draft. The evidence and decision remain yours to verify.</span></div></div>
       </div>
-      <div className="story-bottom"><span>AI READS. DETERMINISTIC CODE RECONCILES.</span><span>CLAIMFLOW / 01</span></div>
-      <div className="story-orb orb-one" /><div className="story-orb orb-two" />
+      <div className="story-bottom"><span>Motor own-damage claims</span><span>CF / 001</span></div>
+      <div className="story-engraving" aria-hidden="true"><div className="engraving-sun" /><div className="engraving-road" /><span>DOCUMENT → AMOUNT → DECISION</span></div>
     </section>
     <section className="login-panel">
       <div className="login-panel-inner">
         <div className="mobile-brand"><Brand /></div>
-        <div className="login-heading"><span className="eyebrow">WELCOME BACK</span><h2>Sign in to ClaimFlow</h2><p>Enter your account details to continue.</p></div>
+        <div className="login-heading"><span className="eyebrow">Workspace access</span><h2>Sign in</h2><p>Use your ClaimFlow demo account to continue.</p></div>
         <form className="login-form" onSubmit={submit}>
           <label>Email address<input type="email" autoComplete="username" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" required /></label>
           <label>Password<input type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Enter your password" required /></label>
           {error && <div className="form-error"><X size={15} />{error}</div>}
-          <button className="button button-primary button-full" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'} <ArrowRight size={17} /></button>
+          <button className="button button-primary button-full" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Continue to workspace'} <ArrowRight size={17} /></button>
         </form>
-        <div className="demo-divider"><span />DEMO ACCESS<span /></div>
+        <div className="demo-divider"><span />Seeded demonstration accounts<span /></div>
         <div className="demo-buttons">
-          <button type="button" className="demo-button" onClick={() => void enterDemo('customer')} disabled={busy}><span className="demo-avatar avatar-customer">AM</span><span><strong>Enter customer demo</strong><small>Load sample motor claims and open Lens</small></span><ArrowRight size={16} /></button>
-          <button type="button" className="demo-button" onClick={() => void enterDemo('admin')} disabled={busy}><span className="demo-avatar avatar-admin">ML</span><span><strong>Enter admin demo</strong><small>Run the pre-settlement review gate</small></span><ArrowRight size={16} /></button>
+          <button type="button" className="demo-button" onClick={() => void enterDemo('customer')} disabled={busy}><span className="demo-avatar avatar-customer">AM</span><span><strong>Enter customer demo</strong><small>Sample claims and settlement records</small></span><ArrowRight size={16} /></button>
+          <button type="button" className="demo-button" onClick={() => void enterDemo('admin')} disabled={busy}><span className="demo-avatar avatar-admin">ML</span><span><strong>Enter admin demo</strong><small>Claim review and status controls</small></span><ArrowRight size={16} /></button>
         </div>
-        <p className="login-footnote">One click to enter the seeded demo · No real policy data required</p>
+        <p className="login-footnote">Uses fictional seeded data · No live insurer or payment connection</p>
       </div>
     </section>
   </main>;
@@ -399,46 +397,65 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
 
   return <div className="app-shell">
     <aside className={`sidebar ${mobileMenu ? 'sidebar-open' : ''}`}>
-      <div className="sidebar-brand"><Brand /><button className="icon-button mobile-close" onClick={() => setMobileMenu(false)}><X size={18} /></button></div>
-      <div className="workspace-label">WORKSPACE</div>
-      <nav className="side-nav">
-        <button className={activeView === 'overview' ? 'nav-item active' : 'nav-item'} onClick={() => { setActiveView('overview'); setMobileMenu(false); }}><LayoutDashboard size={18} />Overview</button>
-        <button className={activeView === 'claims' ? 'nav-item active' : 'nav-item'} onClick={() => { setActiveView('claims'); setMobileMenu(false); }}><FileCheck2 size={18} />{isAdmin ? 'All claims' : 'My claims'}<span className="nav-count">{claims.length}</span></button>
+      <div className="sidebar-brand"><Brand /><span className="brand-edition">Motor claims / India</span><button className="icon-button mobile-close" onClick={() => setMobileMenu(false)} aria-label="Close navigation"><X size={18} /></button></div>
+      <div className="workspace-label">Workspace</div>
+      <nav className="side-nav" aria-label="Workspace">
+        <button className={activeView === 'overview' ? 'nav-item active' : 'nav-item'} onClick={() => { setActiveView('overview'); setMobileMenu(false); }}><LayoutDashboard size={17} />Overview</button>
+        <button className={activeView === 'claims' ? 'nav-item active' : 'nav-item'} onClick={() => { setActiveView('claims'); setMobileMenu(false); }}><FileCheck2 size={17} />{isAdmin ? 'Claim register' : 'My claims'}<span className="nav-count">{pagination.total}</span></button>
       </nav>
+      <div className="sidebar-note">
+        <span className="sidebar-note-rule" />
+        <span className="sidebar-note-label">A better paper trail</span>
+        <p>Every figure should lead back to a source. Every decision should leave a record.</p>
+      </div>
       <div className="sidebar-spacer" />
-      <div className="sidebar-help"><div className="help-icon"><CircleHelp size={17} /></div><strong>Need a hand?</strong><span>Keep every claim moving with clear next steps.</span></div>
-      <div className="sidebar-user"><div className={`user-avatar ${isAdmin ? 'user-admin' : ''}`}>{user.name.split(' ').map(part => part[0]).slice(0, 2).join('')}</div><div className="user-meta"><strong>{user.name}</strong><span>{isAdmin ? 'Claims administrator' : 'Policy holder'}</span></div><button className="icon-button logout-button" onClick={onLogout} aria-label="Sign out"><LogOut size={17} /></button></div>
+      <div className="sidebar-status"><span className="sidebar-status-dot" />Demo environment <span>·</span> No live insurer connection</div>
+      <div className="sidebar-user"><div className={`user-avatar ${isAdmin ? 'user-admin' : ''}`}>{user.name.split(' ').map(part => part[0]).slice(0, 2).join('')}</div><div className="user-meta"><strong>{user.name}</strong><span>{isAdmin ? 'Claims reviewer' : 'Policyholder'}</span></div><button className="icon-button logout-button" onClick={onLogout} aria-label="Sign out"><LogOut size={17} /></button></div>
     </aside>
     {mobileMenu && <button className="mobile-scrim" onClick={() => setMobileMenu(false)} aria-label="Close navigation" />}
     <main className="main-area">
-      <header className="topbar"><div className="topbar-left"><button className="icon-button mobile-menu-button" onClick={() => setMobileMenu(true)} aria-label="Open navigation"><Menu size={20} /></button><div className="breadcrumb">Workspace <span>/</span> <strong>{activeView === 'overview' ? 'Overview' : isAdmin ? 'All claims' : 'My claims'}</strong></div></div><div className="topbar-right"><div className="environment-pill"><span />Demo workspace</div><button className="icon-button notification-button" aria-label="Notifications"><Bell size={18} /><i /></button><div className={`topbar-avatar ${isAdmin ? 'user-admin' : ''}`}>{user.name.split(' ').map(part => part[0]).slice(0, 2).join('')}</div></div></header>
+      <header className="topbar">
+        <div className="topbar-left"><button className="icon-button mobile-menu-button" onClick={() => setMobileMenu(true)} aria-label="Open navigation"><Menu size={20} /></button><div className="breadcrumb"><span>ClaimFlow</span><span className="breadcrumb-slash">/</span><strong>{activeView === 'overview' ? 'Overview' : isAdmin ? 'Claim register' : 'My claims'}</strong></div></div>
+        <div className="topbar-right"><div className="environment-pill"><span />Sandbox data</div><div className="topbar-avatar">{user.name.split(' ').map(part => part[0]).slice(0, 2).join('')}</div></div>
+      </header>
       <div className="page-content">
-        <section className="page-heading"><div><div className="eyebrow">{isAdmin ? 'CLAIMS OPERATIONS' : 'YOUR COVERAGE, IN VIEW'}</div><h1>{activeView === 'overview' ? (isAdmin ? 'Claims overview' : `Good to see you, ${user.name.split(' ')[0]}`) : (isAdmin ? 'All claims' : 'Your claims')}</h1><p>{isAdmin ? 'Review incoming requests and keep every claim moving.' : 'Everything related to your claims, together in one place.'}</p></div>{!isAdmin && <button className="button button-primary" onClick={() => setShowCreate(true)}><Plus size={17} /> New claim</button>}</section>
+        <section className="page-heading">
+          <div className="page-heading-copy"><div className="eyebrow">{isAdmin ? 'Operations desk / Motor own damage' : 'Policyholder desk / Motor own damage'}</div><h1>{activeView === 'overview' ? (isAdmin ? 'Claims desk' : `Good to see you, ${user.name.split(' ')[0]}`) : (isAdmin ? 'Claim register' : 'Your claims')}</h1><p>{isAdmin ? 'A working view of incoming claims, decisions and settlement records.' : 'The documents, status and activity linked to your motor claims.'}</p></div>
+          {!isAdmin && <button className="button button-primary" onClick={() => setShowCreate(true)}><Plus size={16} /> Open a claim</button>}
+        </section>
         {loadError && <div className="error-banner"><Activity size={17} /><span>{loadError}</span><button onClick={() => void load()}>Retry</button></div>}
         {activeView === 'overview' && <>
-          <section className="stats-grid">
-            <StatCard icon={<FileText size={19} />} label="Total claims" value={String(stats.total)} hint="In your current view" tone="stat-blue" />
-            <StatCard icon={<Clock3 size={19} />} label="Awaiting action" value={String(stats.pending)} hint="Submitted or under review" tone="stat-amber" />
-            <StatCard icon={<CheckCircle2 size={19} />} label="Approved & settled" value={String(stats.approved)} hint="Positive claim outcomes" tone="stat-green" />
-            <StatCard icon={<Activity size={19} />} label="Settled amount" value={currency.format(stats.settled)} hint="Across settled claims" tone="stat-violet" />
+          <section className="stats-grid" aria-label="Claim summary">
+            <StatCard icon={<FileText size={18} />} label="Claims on file" value={String(stats.total)} hint={isAdmin ? 'Across the register' : 'Linked to your account'} tone="stat-quiet" />
+            <StatCard icon={<Clock3 size={18} />} label="Needs attention" value={String(stats.pending)} hint="Submitted or under review" tone="stat-warm" />
+            <StatCard icon={<CheckCircle2 size={18} />} label="Approved / settled" value={String(stats.approved)} hint="Recorded outcomes" tone="stat-positive" />
+            <StatCard icon={<Activity size={18} />} label="Settled value" value={currency.format(stats.settled)} hint="Across settled claims" tone="stat-ink" />
           </section>
-          <section className="insight-banner"><div className="insight-icon"><Sparkles size={18} /></div><div><strong>{isAdmin ? 'A clear queue creates a better experience.' : 'Stay informed at every step.'}</strong><span>{isAdmin ? 'Open a claim to review its details, update its status and leave a note for the audit trail.' : 'Open any claim to see its current status and the full activity history.'}</span></div><ArrowUpRight size={18} className="insight-arrow" /></section>
+          <section className="ledger-note">
+            <div className="ledger-note-mark"><ShieldCheck size={17} /></div><div><strong>Evidence before conclusion</strong><p>Extraction prepares a draft. Source checks, arithmetic and policy wording still need a human review.</p></div><span className="ledger-note-index">CF / 01</span>
+          </section>
         </>}
         <section className="claims-section">
-          <div className="section-toolbar"><div><h2>{activeView === 'overview' ? 'Recent claims' : 'Claim register'}</h2><p>{isAdmin ? 'A live view of submitted customer requests.' : 'A history of the requests linked to your policy.'}</p></div><div className="toolbar-actions"><form className="search-box" onSubmit={submitSearch}><Search size={16} /><input value={searchValue} onChange={e => setSearchValue(e.target.value)} placeholder="Search claims" aria-label="Search claims" /><button type="submit" aria-label="Apply search"><ArrowRight size={15} /></button></form><div className="filter-select"><Filter size={15} /><select value={statusFilter} onChange={e => { setStatusFilter(e.target.value); setPage(1); setActiveView('claims'); }} aria-label="Filter by status"><option value="all">All statuses</option><option value="submitted">Submitted</option><option value="under_review">Under review</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="settled">Settled</option></select><ChevronDown size={14} /></div></div></div>
-          {loading ? <div className="loading-state"><div className="spinner" />Loading claims…</div> : <ClaimTable claims={activeView === 'overview' ? claims.slice(0, 5) : claims} isAdmin={isAdmin} onSelect={setSelectedClaim} onCreate={!isAdmin ? () => setShowCreate(true) : undefined} />}
-          {!loading && activeView === 'claims' && pagination.pages > 1 && <div className="pagination-controls"><span>Page {pagination.page} of {pagination.pages} · {pagination.total} claims</span><div><button className="button button-secondary" disabled={page <= 1 || loading} onClick={() => setPage(current => Math.max(1, current - 1))}>Previous</button><button className="button button-secondary" disabled={page >= pagination.pages || loading} onClick={() => setPage(current => Math.min(pagination.pages, current + 1))}>Next</button></div></div>}
-          {!loading && activeView === 'overview' && claims.length > 5 && <button className="view-all-button" onClick={() => setActiveView('claims')}>View all claims <ArrowRight size={15} /></button>}
+          <div className="section-toolbar">
+            <div><div className="section-overline">{activeView === 'overview' ? 'Latest activity' : 'All recorded requests'}</div><h2>{activeView === 'overview' ? 'Recent claims' : 'Claim register'}</h2><p>{isAdmin ? 'Select a record to inspect documents, amounts and the review history.' : 'Select a record to follow its status and review history.'}</p></div>
+            <div className="toolbar-actions">
+              <form className="search-box" onSubmit={submitSearch}><Search size={16} /><input value={searchValue} onChange={e => setSearchValue(e.target.value)} placeholder="Find a claim" aria-label="Search claims" /><button type="submit" aria-label="Apply search"><ArrowRight size={15} /></button></form>
+              <div className="filter-select"><Filter size={15} /><select value={statusFilter} onChange={e => { setStatusFilter(e.target.value); setPage(1); setActiveView('claims'); }} aria-label="Filter by status"><option value="all">Every status</option><option value="submitted">Submitted</option><option value="under_review">Under review</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="settled">Settled</option></select><ChevronDown size={14} /></div>
+            </div>
+          </div>
+          {loading ? <div className="loading-state"><div className="spinner" />Loading claim records…</div> : <ClaimTable claims={activeView === 'overview' ? claims.slice(0, 5) : claims} isAdmin={isAdmin} onSelect={setSelectedClaim} onCreate={!isAdmin ? () => setShowCreate(true) : undefined} />}
+          {!loading && activeView === 'claims' && pagination.pages > 1 && <div className="pagination-controls"><span>Page {pagination.page} of {pagination.pages} · {pagination.total} records</span><div><button className="button button-secondary" disabled={page <= 1 || loading} onClick={() => setPage(current => Math.max(1, current - 1))}>Previous</button><button className="button button-secondary" disabled={page >= pagination.pages || loading} onClick={() => setPage(current => Math.min(pagination.pages, current + 1))}>Next</button></div></div>}
+          {!loading && activeView === 'overview' && claims.length > 5 && <button className="view-all-button" onClick={() => setActiveView('claims')}>Open claim register <ArrowRight size={15} /></button>}
         </section>
-        {!isAdmin && <section className="policy-card"><div className="policy-card-icon"><ShieldCheck size={19} /></div><div className="policy-card-copy"><strong>Your active policies</strong><span>{policies.length ? `${policies.length} policy linked to your account` : 'No active policies found'}</span></div><div className="policy-list">{policies.map(policy => <div className="policy-pill" key={policy.id}><span>{policy.policy_number}</span><small>{currency.format(policy.coverage_amount)} cover</small></div>)}</div></section>}
-        <footer className="page-footer"><span>© 2026 ClaimFlow · Independent demonstration project</span><span><ShieldCheck size={13} /> Your information stays in this demo environment</span></footer>
+        {!isAdmin && <section className="policy-card"><div className="policy-card-icon"><ShieldCheck size={18} /></div><div className="policy-card-copy"><strong>Policies on file</strong><span>{policies.length ? `${policies.length} policy linked to your account` : 'No active policies found'}</span></div><div className="policy-list">{policies.map(policy => <div className="policy-pill" key={policy.id}><span>{policy.policy_number}</span><small>{currency.format(policy.coverage_amount)} cover</small></div>)}</div></section>}
+        <footer className="page-footer"><span>ClaimFlow · Independent demonstration project</span><span><ShieldCheck size={13} /> Sample records only — not an insurer decision system</span></footer>
       </div>
     </main>
     {showCreate && <CreateClaimModal policies={policies} onClose={() => setShowCreate(false)} onCreated={handleCreated} />}
     {selectedClaim && <ClaimDetail claim={selectedClaim} user={user} history={history} onClose={() => setSelectedClaim(null)} onStatusUpdated={handleStatusUpdated} />}
   </div>;
 }
-
+ 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [checkingSession, setCheckingSession] = useState(true);
