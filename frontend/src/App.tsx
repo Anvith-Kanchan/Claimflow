@@ -108,7 +108,7 @@ function LoginScreen({ onLogin }: { onLogin: (email: string, password: string) =
       <div className="story-bottom"><span>Motor own-damage claims</span><span>CF / 001</span></div>
       <figure className="story-photo">
         <img
-          src="https://images.pexels.com/photos/8986070/pexels-photo-8986070.jpeg?cs=srgb&dl=pexels-artempodrez-8986070.jpg&fm=jpg"
+          src="https://images.pexels.com/photos/8986070/pexels-photo-8986070.jpeg?auto=compress&cs=tinysrgb&h=650&w=940"
           alt="A mechanic inspecting a white SUV raised on a lift inside an auto repair workshop"
           fetchPriority="high"
           decoding="async"
@@ -442,7 +442,7 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
           <section className="ledger-note">
             <figure className="ledger-note-photo">
               <img
-                src="https://images.pexels.com/photos/8986069/pexels-photo-8986069.jpeg?cs=srgb&dl=pexels-artempodrez-8986069.jpg&fm=jpg"
+                src="https://images.pexels.com/photos/8986069/pexels-photo-8986069.jpeg?auto=compress&cs=tinysrgb&h=350"
                 alt="A mechanic checks the underside of a vehicle with a work light"
                 loading="lazy"
                 decoding="async"
